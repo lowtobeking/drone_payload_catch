@@ -27,6 +27,7 @@ class JetsonPWM:
     def __init__(self):
         self.lock = None
         self.owned = False
+        self.held = False
         self.original = None
         self.chip = None
         self.journal = BASE / 'flight_pwm_state.json'
@@ -89,10 +90,34 @@ class JetsonPWM:
     def prepare(self, period_ns):
         self.acquire()
         pwm = self.chip / 'pwm0'
-        if self.journal.exists() or (BASE / 'temporary_state.json').exists() or pwm.exists():
-            raise RuntimeError('PWM owned / recovery pending; refusing takeover')
-        if period_ns != 20000000 or self.register() != self.original['value']:
-            raise RuntimeError('incorrect period or pin not at baseline')
+        state_path = BASE / 'temporary_state.json'
+        if self.journal.exists() or period_ns != 20000000:
+            raise RuntimeError('PWM owned / wrong period; refusing takeover')
+        if state_path.exists():
+            state = json.loads(state_path.read_text(encoding='utf-8'))
+            if (state.get('boot_id') != self.original['boot_id']
+                    or state.get('chip') != str(self.chip)
+                    or state.get('purpose') != 'operator_requested_PWM_mode_hold'
+                    or state.get('output_enabled') is not False
+                    or state.get('exported') is not True
+                    or not pwm.exists() or self.register() != 0x405):
+                raise RuntimeError('idle PWM mode ownership mismatch')
+            actual = {key: (pwm / key).read_text().strip()
+                      for key in ('period', 'duty_cycle', 'enable', 'polarity')}
+            if actual != dict(period='20000000', duty_cycle='0',
+                              enable='0', polarity='normal'):
+                raise RuntimeError('idle PWM mode is not output-off')
+            self.held = True
+            fd = os.open(self.journal, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, 'w') as stream:
+                json.dump(dict(boot_id=self.original['boot_id'],
+                               chip=str(self.chip), held=True), stream)
+                stream.flush()
+                os.fsync(stream.fileno())
+            self.owned = True
+            return
+        if pwm.exists() or self.register() != self.original['value']:
+            raise RuntimeError('incorrect pin baseline or PWM channel occupied')
         gpio = subprocess.run(['gpioinfo', 'gpiochip0'], capture_output=True, text=True,
                               check=True, timeout=2).stdout
         line = next(x for x in gpio.splitlines() if '"PH.00"' in x)
@@ -131,19 +156,36 @@ class JetsonPWM:
         failures = []
         if self.owned:
             pwm = self.chip / 'pwm0'
-            # Each cleanup step is attempted even when a previous one fails.
+            # Disable output even if another cleanup step fails.
             operations = []
             if pwm.exists():
-                operations.extend((lambda: self.write('enable', 0), lambda: self.write('duty_cycle', 0)))
-            operations.append(lambda: self.register(self.original['value']))
-            if pwm.exists():
-                operations.append(lambda: (self.chip / 'unexport').write_text('0'))
+                operations.extend((lambda: self.write('enable', 0),
+                                   lambda: self.write('duty_cycle', 0)))
+            if not self.held:
+                operations.append(lambda: self.register(self.original['value']))
+                if pwm.exists():
+                    operations.append(lambda: (self.chip / 'unexport').write_text('0'))
             for operation in operations:
                 try:
                     operation()
                 except Exception as exc:
                     failures.append(str(exc))
-            if not failures and self.register() == self.original['value'] and not pwm.exists():
+            if self.held:
+                state_path = BASE / 'temporary_state.json'
+                try:
+                    state = json.loads(state_path.read_text(encoding='utf-8'))
+                    if (state.get('boot_id') != self.original['boot_id']
+                            or state.get('chip') != str(self.chip)
+                            or state.get('purpose') != 'operator_requested_PWM_mode_hold'
+                            or not pwm.exists() or self.register() != 0x405
+                            or (pwm / 'enable').read_text().strip() != '0'
+                            or (pwm / 'duty_cycle').read_text().strip() != '0'):
+                        raise RuntimeError('held PWM mode not idle after close')
+                except Exception as exc:
+                    failures.append(str(exc))
+            if not failures and ((self.held and pwm.exists())
+                                 or (not self.held and self.register() == self.original['value']
+                                     and not pwm.exists())):
                 self.journal.unlink()
                 self.owned = False
         if self.lock is not None:
@@ -158,7 +200,13 @@ class JetsonPWM:
             data = json.loads(self.journal.read_text())
             if data['boot_id'] != self.original['boot_id'] or data['chip'] != str(self.chip):
                 raise RuntimeError('recovery baseline mismatch')
+            self.held = data.get('held') is True
             self.owned = True
+        elif ((BASE / 'temporary_state.json').exists()
+              and self.register() == 0x405
+              and (self.chip/'pwm0').exists()):
+            self.close()
+            return
         elif self.register()!=self.original['value'] or (self.chip/'pwm0').exists():
             self.close()
             raise RuntimeError('no owned runtime journal: refusing to restore another configuration')

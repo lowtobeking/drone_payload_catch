@@ -1,4 +1,4 @@
-"""ROS-free A-only takeoff, translation, settle, empty-claw action plan."""
+"""ROS-free A-only takeoff, PWM action, horizontal return and landing plan."""
 import math
 
 
@@ -13,15 +13,14 @@ class AActionMission:
         self.phase_started = None
         self.flight_started = None
         self.translate_started = None
+        self.return_started = None
         self.failure_reason = ''
 
     def start(self, origin_ned_m):
-        expected = self.geometry.expected_px4_start_ned_m
         if (len(origin_ned_m) != 3 or
-                any(not math.isfinite(x) for x in origin_ned_m) or
-                any(abs(origin_ned_m[i]-expected[i]) > self.geometry.start_tolerance_m[i]
-                    for i in range(3))):
-            raise ValueError('A outside measured mocap start region')
+                any(type(x) not in (int, float) or not math.isfinite(x)
+                    for x in origin_ned_m)):
+            raise ValueError('invalid mocap start position')
         self.origin = tuple(origin_ned_m)
         self.phase = 'TAKEOFF'
 
@@ -42,18 +41,22 @@ class AActionMission:
             return self._abort('monotonic time reversed')
         g = self.geometry
         if (not flight_healthy or len(position_ned_m) != 3 or len(velocity_ned_m) != 3
-                or any(not math.isfinite(x) for x in (*position_ned_m, *velocity_ned_m))
-                or not g.inside_corridor(self.origin, position_ned_m)):
-            return self._abort('health lost or flight corridor exceeded')
+                or any(not math.isfinite(x) for x in (*position_ned_m, *velocity_ned_m))):
+            return self._abort('health lost or invalid telemetry')
         elapsed = now - self.phase_started
         if ((self.phase == 'TAKEOFF' and elapsed > g.takeoff_timeout_s)
                 or (self.phase == 'TRANSLATE' and now - self.translate_started > g.translate_timeout_s)
                 or (self.phase == 'SETTLE' and elapsed > g.settle_timeout_s)
-                or (self.phase == 'PWM_ACTION' and elapsed > g.pwm_output_s + 1.0)):
+                or (self.phase == 'PWM_ACTION' and elapsed > g.pwm_output_s + 1.0)
+                or (self.phase == 'RETURN_TRANSLATE' and
+                    now - self.return_started > g.translate_timeout_s)
+                or (self.phase == 'RETURN_SETTLE' and elapsed > g.settle_timeout_s)):
             return self._abort(self.phase + ' timeout')
         end = g.target_ned_m(self.origin)
+        post_pwm = g.post_pwm_target_ned_m(self.origin)
         takeoff = (self.origin[0], self.origin[1], end[2])
-        target = takeoff if self.phase == 'TAKEOFF' else end
+        target = (takeoff if self.phase == 'TAKEOFF' else
+                  post_pwm if self.phase in ('RETURN_TRANSLATE', 'RETURN_SETTLE') else end)
         error = [target[i]-position_ned_m[i] for i in range(3)]
         xy_dist = math.hypot(*error[:2])
         speed = math.sqrt(sum(v*v for v in velocity_ned_m))
@@ -83,18 +86,39 @@ class AActionMission:
             if not stable:
                 return self._abort('position or speed lost during PWM action')
             return [0., 0., 0.], None
+        elif self.phase == 'RETURN_TRANSLATE' and stable:
+            self.phase = 'RETURN_SETTLE'
+            self.phase_started = now
+            self.stable_since = now
+        elif self.phase == 'RETURN_SETTLE':
+            if not stable:
+                self.phase = 'RETURN_TRANSLATE'
+                self.stable_since = None
+            elif now - self.stable_since >= g.settle_before_pwm_s:
+                self.phase = 'LAND_REQUESTED'
+                self.stop_latched = True
+                return None, 'land'
         if self.phase != 'TAKEOFF':
-            target = end
+            target = (post_pwm if self.phase in ('RETURN_TRANSLATE', 'RETURN_SETTLE')
+                      else end)
             error = [target[i]-position_ned_m[i] for i in range(3)]
+        if self.phase == 'RETURN_SETTLE':
+            return [0., 0., 0.], None
         xy = [1.0*error[0], 1.0*error[1]]
         scale = min(1., g.max_horizontal_speed_m_s/max(math.hypot(*xy), 1e-9))
         return [xy[0]*scale, xy[1]*scale,
                 max(-g.max_vertical_speed_m_s,
                     min(g.max_vertical_speed_m_s, 1.5*error[2]))], None
 
-    def action_complete(self, confirmed):
+    def action_complete(self, confirmed, now):
         if self.phase != 'PWM_ACTION':
             raise ValueError('PWM action was not requested')
-        self.phase = 'LAND_REQUESTED' if confirmed else 'ABORT'
-        self.stop_latched = True
-        return 'land'
+        if not confirmed:
+            return self._abort('PWM action failed')[1]
+        if (not math.isfinite(now) or self.phase_started is None
+                or now < self.phase_started):
+            return self._abort('invalid PWM completion time')[1]
+        self.phase = 'RETURN_TRANSLATE'
+        self.phase_started = self.return_started = now
+        self.stable_since = None
+        return None

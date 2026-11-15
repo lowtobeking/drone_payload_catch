@@ -122,7 +122,8 @@ class MocapOdometry(Node):
                     self.ev_seen = True
                 elif self.ev_seen or mono - self.flight_started_mono > 10_000_000:
                     issues.append("external vision XYZ/yaw fusion missing")
-        if self.fixed_ready and issues:
+        if self.fixed_ready and issues and (not self.flight_mode or
+                "fixed indoor reference conflicts with magnetic/geographic aiding" in issues):
             self.fixed_fault = "; ".join(issues)+"; restart required"
         if not issues:
             self.fixed_ready = True
@@ -161,6 +162,10 @@ class MocapOdometry(Node):
             if self.px4 is not None:
                 self.watch()
                 reasons = self.ground.check(mono) + self.fixed_issues(mono)
+                if self.flight_mode:
+                    # Keep offering newly validated vision frames so PX4 can
+                    # re-establish fusion. A flight task still lands on loss.
+                    reasons = [r for r in reasons if r != "external vision XYZ/yaw fusion missing"]
                 if self.external_fault:
                     reasons.append(self.external_fault)
                 if self.builder.fault:
@@ -185,6 +190,7 @@ class MocapOdometry(Node):
                       forwarded=self.published,
                       stale=self.builder.last_good_mono is None or
                       mono - self.builder.last_good_mono > self.cfg["max_source_gap_s"] * 1e6,
+                      recovering=self.builder.recovering,
                       latched_fault=self.builder.fault or self.ground.fault or self.external_fault or self.fixed_fault,
                       last_error=self.reason, ground_gate_issues=reasons,
                       configuration_issues=live_issues(self.cfg, ground_receive_time=self.ground_receive_time,

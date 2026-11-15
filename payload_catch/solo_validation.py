@@ -12,6 +12,7 @@ from .preflight_health import BATTERY_MIN, evaluate
 from .safety_runtime import CommandTicket, flight_reasons
 
 SCOPE = "a_solo_no_payload_v1"
+ACTION_SCOPE = "a_action_empty_claw_v1"
 ACTIVE = {"PRESTREAM", "MODE", "ARM", "FLY"}
 TERMINAL = {"DONE", "CANCELLED", "MANUAL", "KILL", "FAILED"}
 CODE_FILES = ("payload_catch/solo_validation.py", "payload_catch/solo_validation_node.py",
@@ -20,6 +21,12 @@ CODE_FILES = ("payload_catch/solo_validation.py", "payload_catch/solo_validation
               "payload_catch/host_runtime.py", "tools/a_solo_preflight.py",
               "tools/preflight_params.py", "launch/a_solo_validation_launch.py",
               "deploy/run_a_solo.sh", "tools/a_solo_control.py", "tools/jetson_runtime.py", "tools/a_solo_runtime.py")
+ACTION_CODE_FILES = CODE_FILES + ("payload_catch/a_action_geometry.py",
+    "payload_catch/a_action_mission.py", "payload_catch/a_action_runtime.py",
+    "payload_catch/a_action_node.py", "payload_catch/servo_pwm.py",
+    "config/a_action_solo.yaml", "config/a_action_flight.example.yaml",
+    "launch/a_action_solo_launch.py", "deploy/run_a_action_solo.sh",
+    "tools/a_action_control.py", "setup.py")
 
 
 @dataclass(frozen=True)
@@ -90,21 +97,23 @@ def load_config(path):
     return SoloConfig(**raw).validate()
 
 
-def code_digest(root):
+def code_digest(root, *, action=False):
     h = hashlib.sha256()
-    for name in CODE_FILES:
+    for name in ACTION_CODE_FILES if action else CODE_FILES:
         h.update(name.encode() + b"\0" + (Path(root) / name).read_bytes() + b"\0")
     return h.hexdigest()
 
 
-def receipt_errors(d, cfg, identity, fingerprint, wall):
+def receipt_errors(d, cfg, identity, fingerprint, wall, *, scope=SCOPE, action_digest=None):
     if not isinstance(d, dict):
         return ["missing A-only preflight receipt"]
-    expected = dict(schema=SCOPE, scope=SCOPE, passed=True, drone_ids=[0],
+    expected = dict(schema=scope, scope=scope, passed=True, drone_ids=[0],
                     system_id=1, battery_min=BATTERY_MIN, rc=True, gps=cfg.gps,
                     release_allowed=False, config_digest=cfg.digest,
                     code_digest=fingerprint, identity=identity,
                     params_checked=[0], param_profile="outdoor" if cfg.gps else "indoor")
+    if action_digest is not None:
+        expected["action_digest"] = action_digest
     out = [key + " mismatch" for key, val in expected.items() if d.get(key) != val]
     at = d.get("checked_at")
     if type(at) not in (int, float) or not math.isfinite(at) or not 0 <= wall-at <= 60:
@@ -127,6 +136,8 @@ def hardware_errors(telemetry, cfg):
     out = []
     if not telemetry.get("source_ok", False):
         out.append("PX4 source timestamp stale / invalid")
+    if telemetry.get("mocap_ok") is False:
+        out.append("planeA mocap missing/stale")
     if not telemetry.get("identity_ok"):
         out.append("A SYSID1/component1 not freshly verified")
     if not telemetry.get("land_fresh"):

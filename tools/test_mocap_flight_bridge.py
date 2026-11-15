@@ -69,6 +69,60 @@ class FlightBridgeTests(unittest.TestCase):
         self.assertFalse(builder.sample_time_verified)
         self.assertEqual(out["timestamp_sample"], wall + 29000)
 
+    def test_repeated_flight_pose_pauses_then_resumes_only_after_fresh_sequence(self):
+        builder = OdometryBuilder(self.cfg, self.transform)
+        wall, mono = 1_800_000_000_000_000, 1_000_000
+
+        def frame(ms, x):
+            dt = ms * 1000
+            return dict(schema=1, tracker="planeA", sensor=0, frame="world",
+                server_stamp_us=wall + dt, receive_wall_us=wall + dt - 1000,
+                receive_monotonic_us=mono + dt - 1000,
+                position=[x, 2., 3.], quaternion_xyzw=[0., 0., 1., 0.])
+
+        for ms in range(0, 550, 50):
+            builder.accept(frame(ms, 1.), wall + ms * 1000, mono + ms * 1000)
+        with self.assertRaisesRegex(ValueError, "revalidating"):
+            builder.accept(frame(550, 1.), wall + 550_000, mono + 550_000)
+        self.assertTrue(builder.recovering)
+        for index, ms in enumerate(range(600, 1100, 50), start=1):
+            with self.assertRaisesRegex(ValueError, "revalidating"):
+                builder.accept(frame(ms, 1. + index * .005),
+                               wall + ms * 1000, mono + ms * 1000)
+        out = builder.accept(frame(1100, 1.055), wall + 1_100_000, mono + 1_100_000)
+        self.assertIsNotNone(out)
+        self.assertEqual(builder.recovering, "")
+        self.assertFalse(builder.fault)
+
+    def test_flight_dropout_rejects_discontinuous_reacquisition(self):
+        builder = OdometryBuilder(self.cfg, self.transform)
+        wall, mono = 1_800_000_000_000_000, 1_000_000
+        def frame(ms, x):
+            dt = ms * 1000
+            return dict(schema=1, tracker="planeA", sensor=0, frame="world",
+                server_stamp_us=wall + dt, receive_wall_us=wall + dt - 1000,
+                receive_monotonic_us=mono + dt - 1000,
+                position=[x, 2., 3.], quaternion_xyzw=[0., 0., 1., 0.])
+        builder.accept(frame(0, 1.), wall, mono)
+        with self.assertRaisesRegex(ValueError, "discontinuity"):
+            builder.accept(frame(200, 1.5), wall + 200_000, mono + 200_000)
+        self.assertTrue(builder.recovering)
+        self.assertFalse(builder.fault)
+
+    def test_flight_gate_transient_loss_does_not_latch(self):
+        gate = GroundGate(self.cfg)
+        wall, mono = 1_800_000_000_000_000, 1_000_000
+        gate.record_status(SimpleNamespace(system_id=1, component_id=1, arming_state=1), mono)
+        gate.record_land(SimpleNamespace(landed=True), mono)
+        for i in range(3):
+            gate.record_sync(SimpleNamespace(source_protocol=2,
+                remote_timestamp=wall + i * 1000 - 100,
+                round_trip_time=1000, estimated_offset=1000),
+                wall + i * 1000, mono + i * 1000)
+        self.assertEqual(gate.check(mono + 2000), [])
+        self.assertTrue(gate.check(mono + 2_000_000))
+        self.assertEqual(gate.fault, "")
+
 
 if __name__ == "__main__":
     unittest.main()

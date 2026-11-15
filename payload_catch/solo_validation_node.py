@@ -153,8 +153,31 @@ class AHealth:
 
 
 class SoloNode(Node):
+    scope = SCOPE
+    topic = TOPIC
+    control = CONTROL
+    node_prefix = "a_solo_"
+    start_confirm = "A_ONLY_TAKEOFF"
+    log_prefix = "A_SOLO "
+
+    def configure_extra(self, param):
+        pass
+
+    def code_fingerprint(self):
+        return code_digest(self.root)
+
+    def make_core(self, role):
+        return SoloSupervisor(self.cfg, execute=self.execute) if role == "supervisor" else SoloMission(self.cfg)
+
+    def make_health(self, *, defer_sim_delivery=False):
+        return AHealth(self, source_time=self.source_time,
+                       defer_sim_delivery=defer_sim_delivery)
+
+    def message_tags(self):
+        return {}
+
     def __init__(self, role, *, test_context=None):
-        super().__init__("a_solo_"+role)
+        super().__init__(self.node_prefix+role)
         self.role = role
         for name, default in (("config", ""), ("receipt", ""), ("source_root", ""),
                               ("host_profile", ""), ("execute", False)):
@@ -163,8 +186,9 @@ class SoloNode(Node):
         self.cfg = load_config(param("config"))
         self.execute = param("execute")
         self.root = Path(param("source_root")).resolve()
+        self.configure_extra(param)
         self.identity = local_identity()
-        self.fingerprint = code_digest(self.root)
+        self.fingerprint = self.code_fingerprint()
         self.receipt_path = param("receipt")
         self.runtime_errors = []
         if test_context is not None:
@@ -183,7 +207,7 @@ class SoloNode(Node):
                     self.runtime_errors.append("host runtime check error: "+str(exc))
         self.wall_time = time.time
         self.source_time = test_context.get("source_time", time.time) if test_context else time.time
-        self.health = AHealth(self, source_time=self.source_time,
+        self.health = self.make_health(
             defer_sim_delivery=test_context is not None and "source_time" in test_context)
         self.peer_watch = SourceWatch(.5)
         self.peer_seq = -1
@@ -191,10 +215,10 @@ class SoloNode(Node):
         self.peer = {}
         self.stream_at = None
         self.session = uuid.uuid4().hex
-        self.core = SoloSupervisor(self.cfg, execute=self.execute) if role == "supervisor" else SoloMission(self.cfg)
-        self.state_pub = self.create_publisher(String, TOPIC+("state" if role == "supervisor" else "task"), bus_qos())
-        self.request_pub = self.create_publisher(String, TOPIC+"request", bus_qos())
-        self.create_subscription(String, TOPIC+("task" if role == "supervisor" else "state"),
+        self.core = self.make_core(role)
+        self.state_pub = self.create_publisher(String, self.topic+("state" if role == "supervisor" else "task"), bus_qos())
+        self.request_pub = self.create_publisher(String, self.topic+"request", bus_qos())
+        self.create_subscription(String, self.topic+("task" if role == "supervisor" else "state"),
                                  self.receive_peer, bus_qos())
         self.request_ids = set()
         self.ack_watch = SourceWatch(.5)
@@ -205,7 +229,7 @@ class SoloNode(Node):
         self.request_counter = 0
         if role == "supervisor":
             self.command_pub = self.create_publisher(VehicleCommand, "/fmu/in/vehicle_command", qos_out())
-            self.create_subscription(String, TOPIC+"request", self.receive_request, bus_qos())
+            self.create_subscription(String, self.topic+"request", self.receive_request, bus_qos())
             self.create_subscription(VehicleCommandAck, "/fmu/out/vehicle_command_ack", self.receive_ack, qos_in())
         else:
             self.mode_pub = self.create_publisher(OffboardControlMode, "/fmu/in/offboard_control_mode", qos_out())
@@ -213,7 +237,7 @@ class SoloNode(Node):
         self.timer = self.create_timer(.05, self.tick)
 
     def envelope_ok(self, data):
-        return (isinstance(data, dict) and data.get("scope") == SCOPE
+        return (isinstance(data, dict) and data.get("scope") == self.scope
             and data.get("config_digest") == self.cfg.digest
             and data.get("code_digest") == self.fingerprint)
 
@@ -246,7 +270,7 @@ class SoloNode(Node):
 
     def graph_check(self):
         errors = []
-        for suffix, owner in CONTROL.items():
+        for suffix, owner in self.control.items():
             infos = self.get_publishers_info_by_topic("/fmu/in/"+suffix)
             if len(infos) != 1 or infos[0].node_name != owner or infos[0].node_namespace != "/":
                 errors.append("missing/foreign/duplicate control publisher: "+suffix)
@@ -268,7 +292,7 @@ class SoloNode(Node):
             self.request_ids.add(data["id"])
             # No bounded eviction/replay of old requests within this short session.
             action, now = data.get("action"), time.monotonic()
-            if action == "start" and data.get("confirm") == "A_ONLY_TAKEOFF":
+            if action == "start" and data.get("confirm") == self.start_confirm:
                 self.graph_check()
                 snapshot, telemetry = self.health.observe()
                 errors = self.static_errors(self.wall_time()) + preflight_errors(snapshot, telemetry, self.cfg)
@@ -296,7 +320,8 @@ class SoloNode(Node):
         if self.peer_session is None:
             return
         self.request_counter += 1
-        data = dict(scope=SCOPE, config_digest=self.cfg.digest, code_digest=self.fingerprint,
+        data = dict(scope=self.scope, config_digest=self.cfg.digest, code_digest=self.fingerprint,
+            **self.message_tags(),
             session=self.peer_session, id=uuid.uuid4().hex, stamp=self.wall_time(),
             action=action, reason=reason)
         self.request_pub.publish(String(data=json.dumps(data)))
@@ -343,7 +368,7 @@ class SoloNode(Node):
             if ticket:
                 self.send_command(ticket, now)
             data = self.core.state(self.session, wall)
-            data.update(config_digest=self.cfg.digest, code_digest=self.fingerprint)
+            data.update(scope=self.scope, config_digest=self.cfg.digest, code_digest=self.fingerprint, **self.message_tags())
             phase = self.core.phase
         else:
             phase = self.peer.get("phase", "CHECK") if peer_fresh else "STALE"
@@ -374,13 +399,14 @@ class SoloNode(Node):
                 self.core.stop_latched = True
                 self.request("land", "supervisor state lease expired")
             self.counter += 1
-            data = dict(scope=SCOPE, config_digest=self.cfg.digest, code_digest=self.fingerprint,
+            data = dict(scope=self.scope, config_digest=self.cfg.digest, code_digest=self.fingerprint,
+            **self.message_tags(),
                 session=self.peer_session, seq=self.counter, stamp=wall,
                 healthy=healthy and not self.core.stop_latched, streamed=streamed,
                 phase=self.core.last_phase, health_errors=health_errors, release_allowed=False)
         self.state_pub.publish(String(data=json.dumps(data, allow_nan=False)))
         if phase != self.last_phase:
-            self.get_logger().info("A_SOLO "+phase+" "+(self.core.reason if self.role=="supervisor" else ""))
+            self.get_logger().info(self.log_prefix+phase+" "+(self.core.reason if self.role=="supervisor" else ""))
             self.last_phase = phase
 
 

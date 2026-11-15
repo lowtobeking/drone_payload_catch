@@ -1,0 +1,14 @@
+[Unit]
+Description=Verify Jetson pin33 and hold PWM mode with output disabled
+After=local-fs.target
+Before=payload-catch-mocap-a.service
+ConditionPathExists=/home/nvidia/pwm_pin33_safety/pin33_register_original.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/payload_catch/managed_20261016/bin/pin33_boot_mode.py
+RemainAfterExit=yes
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

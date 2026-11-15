@@ -10,7 +10,7 @@ import sys
 import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from payload_catch.solo_validation import SCOPE, load_config, code_digest, preflight_errors, parameter_issues
+from payload_catch.solo_validation import SCOPE, ACTION_SCOPE, load_config, code_digest, preflight_errors, parameter_issues
 
 
 def decode_parameter(value, kind, bytewise):
@@ -119,13 +119,26 @@ def main():
     ap.add_argument("--host-profile", required=True)
     ap.add_argument("--mavlink", required=True, help="dedicated A read endpoint; no parameter file approvals")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--action-config", help="A-only empty-claw action geometry")
     args = ap.parse_args()
+    scope = ACTION_SCOPE if args.action_config else SCOPE
     # Invalidate an older approval BEFORE any potentially failing operation.
-    write_report(args.out, dict(schema=SCOPE, passed=False, checked_at=time.time(),
+    write_report(args.out, dict(schema=scope, passed=False, checked_at=time.time(),
                                issues=["preflight in progress"]))
     errors, parameters, rows = [], {}, []
     try:
         cfg = load_config(args.config)
+        action_hash = None
+        if args.action_config:
+            from payload_catch.a_action_geometry import load_action_geometry
+            from payload_catch.a_action_runtime import action_digest
+            geometry = load_action_geometry(args.action_config)
+            action_hash = action_digest(args.action_config)
+            if (cfg.height_m != geometry.height_above_takeoff_m
+                    or cfg.radius_m < math.hypot(geometry.travel_mocap_x_m,
+                                                 geometry.return_mocap_y_m)
+                                       + geometry.waypoint_xy_tolerance_m):
+                raise ValueError("A action flight config does not cover geometry")
         from payload_catch.solo_validation_node import AHealth, local_identity, check_runtime
         identity = local_identity()
         errors += cfg.site_errors(identity)
@@ -169,15 +182,18 @@ def main():
         finally:
             node.destroy_node()
             rclpy.shutdown()
-        report = dict(schema=SCOPE, scope=SCOPE, passed=not errors, checked_at=time.time(),
+        report = dict(schema=scope, scope=scope, passed=not errors, checked_at=time.time(),
             drone_ids=[0], system_id=1, battery_min=.4, rc=True, gps=cfg.gps,
-            release_allowed=False, config_digest=cfg.digest, code_digest=code_digest(ROOT),
+            release_allowed=False, config_digest=cfg.digest,
+            code_digest=code_digest(ROOT, action=bool(args.action_config)),
             identity=identity, params_checked=[0] if not errors else [],
             param_profile="outdoor" if cfg.gps else "indoor",
             params_sha256=hashlib.sha256(json.dumps(parameters, sort_keys=True,
                 allow_nan=False).encode()).hexdigest(), issues=errors, parameter_checks=rows)
+        if action_hash is not None:
+            report["action_digest"] = action_hash
     except Exception as exc:
-        report = dict(schema=SCOPE, passed=False, checked_at=time.time(),
+        report = dict(schema=scope, passed=False, checked_at=time.time(),
             issues=errors+[type(exc).__name__+": "+str(exc)])
     write_report(args.out, report)
     if parameters:

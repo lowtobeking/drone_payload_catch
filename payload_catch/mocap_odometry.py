@@ -156,6 +156,9 @@ class OdometryBuilder:
         self.accepted = self.rejected = 0
         self.receive_time_ground = cfg.get("timestamp_mode") in ("receive_time_ground", "receive_time_flight")
         self.last_pose = self.pose_changed_mono = None
+        self.recovering = ""
+        self.resume_since = self.resume_last = self.resume_last_mono = None
+        self.resume_changes = 0
         self.sample_time_verified = (not self.receive_time_ground
                                      and cfg["server_timing_verified"] is True
                                      and cfg["source_to_local_offset_us"] is not None
@@ -177,7 +180,13 @@ class OdometryBuilder:
         self.previous_clock_pair = now_wall_us, now_mono_us
         if (self.last_good_mono is not None and
                 now_mono_us - self.last_good_mono > self.cfg["max_source_gap_s"] * 1e6):
-            self.fault = self.fault or "source dropout; explicit restart required"
+            if self.cfg.get("scope") == "a_solo_flight":
+                if not self.recovering:
+                    self.recovering = "source dropout; revalidating fresh poses"
+                    self.resume_since = self.resume_last = self.resume_last_mono = None
+                    self.resume_changes = 0
+            else:
+                self.fault = self.fault or "source dropout; explicit restart required"
         if self.fault:
             raise ValueError(self.fault)
 
@@ -218,9 +227,43 @@ class OdometryBuilder:
             raise ValueError("position outside supported range")
         if self.receive_time_ground:
             pose = tuple(position) + tuple(xyzw)
-            if self.last_pose != pose:
+            if self.recovering:
+                previous = self.resume_last or self.last_pose
+                interval = recv_mono - self.resume_last_mono if self.resume_last_mono is not None else 0
+                if (previous is not None and
+                        (math.dist(position, previous[:3]) >
+                         (max(.03, interval / 1e6) if self.resume_last is not None else .20)
+                         or abs(sum(a*b for a, b in zip(xyzw, previous[3:]))) < .98)):
+                    self.resume_since = self.resume_last = self.resume_last_mono = None
+                    self.resume_changes = 0
+                    self.last_receive = recv_mono
+                    raise ValueError("recovery pose discontinuity; waiting for continuous fresh poses")
+                if self.resume_last != pose:
+                    if self.resume_since is None or (self.resume_last_mono is not None and
+                            interval > self.cfg["max_source_gap_s"] * 1e6):
+                        self.resume_since = recv_mono
+                        self.resume_changes = 0
+                    self.resume_last = pose
+                    self.resume_last_mono = recv_mono
+                    self.resume_changes += 1
+                elif recv_mono - self.resume_last_mono > self.cfg["max_identical_pose_s"] * 1e6:
+                    self.resume_since = None
+                    self.resume_changes = 0
+                self.last_receive = recv_mono
+                if (self.resume_since is None or self.resume_changes < 10
+                        or recv_mono - self.resume_since < 500_000):
+                    raise ValueError(self.recovering)
+                self.recovering = ""
+                self.last_pose, self.pose_changed_mono = pose, recv_mono
+            elif self.last_pose != pose:
                 self.last_pose, self.pose_changed_mono = pose, recv_mono
             elif recv_mono - self.pose_changed_mono > self.cfg["max_identical_pose_s"] * 1e6:
+                if self.cfg.get("scope") == "a_solo_flight":
+                    self.recovering = "exactly repeated pose stream; revalidating fresh poses"
+                    self.resume_since = self.resume_last = self.resume_last_mono = None
+                    self.resume_changes = 0
+                    self.last_receive = recv_mono
+                    raise ValueError(self.recovering)
                 self.fail("exactly repeated pose stream; restart required")
         self.last_source, self.last_receive = source, recv_mono
         self.last_good_mono = recv_mono
@@ -296,7 +339,10 @@ class GroundGate:
         if (self.sync is None or not self.sync[0] or self.sync_count < 3
                 or now_mono_us - self.sync[1] > self.cfg["max_time_sync_age_s"] * 1e6):
             reasons.append("DDS clock synchronization not verified/fresh")
-        if self.was_ready and reasons:
+        hard = ("wrong FC identity", "A arming state invalid",
+                "flight bridge must start disarmed")
+        if self.was_ready and reasons and (not self.flight_mode or
+                any(reason in hard for reason in reasons)):
             self.fault = "; ".join(reasons) + "; restart required"
         if not reasons:
             self.was_ready = True
