@@ -1,6 +1,9 @@
-> **连续舵机释放时序**：已纳入约1.5秒开锁过程（用户重新测量确认直出1700µs后仍约1.5秒）；T−1.5秒直接输出1700µs，T为计划物体脱离时刻；A/B按脱离时刻协调，等待期间B保持对正。真实反馈及标定门禁保留，默认不使能。见 [PWM释放接入说明](Jetson_PWM_释放逻辑接入说明.md)。
+> **2026-11-14 当前实机主线（A 机单机空载爪子动作链）**：
+> - 动捕与引脚服务：`payload-catch-mocap-a.service`（`deploy/run_a_mocap_flight.sh` + `config/mocap_a.solo_flight.yaml`）与 `pin33-boot-mode.service`（`deploy/pin33_boot_mode.py`）。
+> - 自检、启动与控制：`tools/a_solo_preflight.py` 生成凭据 → `deploy/run_a_action_solo.sh` → `launch/a_action_solo_launch.py`（`payload_catch/a_action_node.py`）→ `tools/a_action_control.py start --confirm A_ONLY_EMPTY_ACTION`。
+> - 动作流程：起飞 1.0 m → 动捕 −X 平移 2.0 m → 悬停 2.0 s → pin33 直出 1700 µs 约 1.5 s → 动捕 +Y 返回 1.5 m → 悬停 2.0 s → 降落。离线测试：`python3 tools/test_a_action_mission.py`，隔离 ROS 验收：`tools/run_a_action_isolated.py`。详见 [A机动作链交接_20261105.md](docs/A机动作链交接_20261105.md)。
 
-> **PWM33地面脉宽控制台**：Windows双击 `PWM33控制台.cmd`。直接输入整数微秒，无角度换算、无输出时长；持续保持至停止或断线。默认1500µs，固定限幅1200–1800µs，50Hz配置，实际波形尚未测量。见 [PWM33上位机使用说明.md](PWM33上位机使用说明.md)。
+> **连续舵机释放时序**：已纳入约1.5秒开锁过程（用户重新测量确认直出1700µs后仍约1.5秒）；T−1.5秒直接输出1700µs，T为计划物体脱离时刻；A/B按脱离时刻协调，等待期间B保持对正。真实反馈及标定门禁保留，默认不使能。见 [PWM释放接入说明](Jetson_PWM_释放逻辑接入说明.md)。
 
 > **2026-10-15 双机部署入口已补齐**：A/B 独立启动、双向通信租约/身份和版本门禁、DDS 配置生成、只读探针、分版本部署和回退。见 [双机部署与通信说明.md](双机部署与通信说明.md)。尚未配置真实网络或部署设备；模板和未标定 PWM 保持拒飞。
 

@@ -1,3 +1,8 @@
+> **2026-11-14 最新：A 机单机空载动作链已完整接入 ROS/PX4，冗余脚本/文档/report 已清理**：
+> - 当前主线为 **A 机单机空载爪子动作链**（无 B 机、不走双机 `release_guard`）：`payload-catch-mocap-a.service`（`run_a_mocap_flight.sh` + `mocap_a.solo_flight.yaml`）发布 `/payload/mocap/a/odometry_preview`；`pin33-boot-mode.service`（`deploy/pin33_boot_mode.py`）开机重核 33 脚复用；`tools/a_solo_preflight.py` 生成带 `action_digest` 与 `code_digest` 的自检凭据；`deploy/run_a_action_solo.sh` → `launch/a_action_solo_launch.py` → `payload_catch/a_action_node.py`（`supervisor` + `mission`）；操作员用 `tools/a_action_control.py start --confirm A_ONLY_EMPTY_ACTION` 确认启动。
+> - 机上状态机（`payload_catch/a_action_mission.py` + `config/a_action_solo.yaml`）：`TAKEOFF`（1.0 m）→ `TRANSLATE`（动捕 −X 2.0 m）→ `SETTLE`（2.0 s）→ `PWM_ACTION`（直出 1700 µs 约 1.5 s）→ `RETURN_TRANSLATE`（动捕 +Y 1.5 m）→ `RETURN_SETTLE`（2.0 s）→ `LAND_REQUESTED`。
+> - 已清理旧 20 cm 单机起降入口、10 月动捕地面调试临时脚本/配置、Windows PWM 上位机（`PWM33控制台.cmd` 等）、阶段性过程文档及 `report/` 下约 1.7 GB 历史调试缓存。由于清理 `setup.py` 中的旧入口改变了 `code_digest`，下次上机须重新打包部署并重新生成 `preflight` 凭据。双机与 SITL 研究代码及报告保留。
+
 > **2026-10-16 本机旧参数场景评估**：用户确认drone_package_20260908曾部署在当前无人机。核对真实params快照后发现0.30/0.50悬停推力、3/12m/s限速等版本差异，不把配置脚本建议当已写实机值。当前B规划a_brake=6m/s²而旧MPC_ACC_UP_MAX约1.95/4，需按实际固件及B接物后能力重验规划，不能照抄或宣称6已实现。建议先静止投放、任务分阶段限速、分别验证A减重/B增重响应，下洗及桨盘通道也需考虑。4S历史不能代替16.44V/1芯当前遥测来源排查。分析见docs/旧工程电机控制参考.md补充；本轮仅文档，无SSH/代码或参数更改/硬件动作。
 
 > **2026-10-16 用户指定旧工程电机控制参考**：只读检查Ubuntu24.04的drone_package_20260908/Multi-UAV-simulation-full。旧mpc_node使用PX4 Offboard / TrajectorySetpoint，并非单电机RPM直控；当前px4_iface同类控制链，fcu_params已有部分旧工程限速/推力关系建议。旧机悬停推力、约0.5秒速度滞后及降落/失联时长不能直接套用A/B。记录docs/旧工程电机控制参考.md；本轮仅文档与记忆，无任务代码/飞控参数变更、无SSH或电机动作。

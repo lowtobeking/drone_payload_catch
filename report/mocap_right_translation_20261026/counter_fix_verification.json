@@ -1,5 +1,0 @@
-{
-  "stream_count_field": "forwarded",
-  "projection_checks": 5,
-  "scope": "test runtime only; production bridge/guards unchanged"
-}

@@ -156,7 +156,7 @@ class BridgeTests(unittest.TestCase):
                          ("scope", "flight"), ("output_topic", "/fmu/in/vehicle_command")):
             cfg = copy.deepcopy(original)
             cfg[key] = val
-            with tempfile.TemporaryDirectory(dir=ROOT / "report/mocap_fusion_20261023") as tmp:
+            with tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "bad.yaml"
                 path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
                 with self.assertRaises(ValueError):
