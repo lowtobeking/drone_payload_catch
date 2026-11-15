@@ -29,7 +29,6 @@ setup(
         'console_scripts': [
             'mocap_source = payload_catch.mocap_source_node:main',
             'mocap_odometry = payload_catch.mocap_odometry_node:main',
-            'mocap_preview = payload_catch.mocap_preview_node:main',
             'a_solo_validation = payload_catch.solo_validation_node:main',
             'a_action_solo = payload_catch.a_action_node:main',
             'fleet_link = payload_catch.fleet_link:main',
