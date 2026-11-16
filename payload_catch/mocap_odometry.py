@@ -61,15 +61,20 @@ def load_config(path):
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     if not isinstance(cfg, dict) or type(cfg.get("schema")) is not int or cfg["schema"] != 1:
         raise ValueError("unsupported bridge schema")
-    if cfg.get("scope") not in ("ground_only", "a_solo_flight"):
-        raise ValueError("unsupported A bridge scope")
-    if cfg.get("input_topic") != "/payload/mocap/a/raw_sample":
+    if cfg.get("scope") not in ("ground_only", "a_solo_flight", "b_solo_flight"):
+        raise ValueError("unsupported bridge scope")
+    b_mode = cfg.get("scope") == "b_solo_flight"
+    expected_in = "/payload/mocap/b/raw_sample" if b_mode else "/payload/mocap/a/raw_sample"
+    expected_out = "/px4_1/fmu/in/vehicle_visual_odometry" if b_mode else "/fmu/in/vehicle_visual_odometry"
+    expected_tracker, expected_sensor = ("planeB", 1) if b_mode else ("planeA", 0)
+    expected_sysid = 2 if b_mode else 1
+    if cfg.get("input_topic") != expected_in:
         raise ValueError("raw source envelope is required, not preview PoseStamped")
-    if cfg.get("output_topic") != "/fmu/in/vehicle_visual_odometry":
-        raise ValueError("only A external vision input is supported")
-    if (cfg.get("tracker"), cfg.get("sensor"), cfg.get("input_frame")) != ("planeA", 0, "world"):
-        raise ValueError("explicit planeA sensor 0 / world required")
-    integer(cfg.get("sensor"), "sensor", 0, 0)
+    if cfg.get("output_topic") != expected_out:
+        raise ValueError("unexpected external vision output topic")
+    if (cfg.get("tracker"), cfg.get("sensor"), cfg.get("input_frame")) != (expected_tracker, expected_sensor, "world"):
+        raise ValueError(f"explicit {expected_tracker} sensor {expected_sensor} / world required")
+    integer(cfg.get("sensor"), "sensor", expected_sensor, expected_sensor)
     for name in ("enabled",) + CONFIRMATIONS:
         if type(cfg.get(name)) is not bool:
             raise ValueError(name + " must be boolean")
@@ -80,7 +85,7 @@ def load_config(path):
         ("max_output_hz", 20., 100.), ("position_variance_m2", .0001, 1.),
         ("orientation_variance_rad2", .0001, .25)):
         number(cfg.get(name), name, lo, hi)
-    integer(cfg.get("expected_system_id"), "expected_system_id", 1, 1)
+    integer(cfg.get("expected_system_id"), "expected_system_id", expected_sysid, expected_sysid)
     integer(cfg.get("expected_component_id"), "expected_component_id", 1, 1)
     integer(cfg.get("reset_counter"), "reset_counter", 0, 255)
     offset, uncertainty = cfg.get("source_to_local_offset_us"), cfg.get("source_offset_uncertainty_us")
@@ -91,7 +96,7 @@ def load_config(path):
     mode = cfg.get("timestamp_mode", "verified_source")
     if mode not in ("verified_source", "receive_time_ground", "receive_time_flight"):
         raise ValueError("unknown timestamp_mode")
-    if (cfg["scope"] == "a_solo_flight") != (mode == "receive_time_flight"):
+    if (cfg["scope"] in ("a_solo_flight", "b_solo_flight")) != (mode == "receive_time_flight"):
         raise ValueError("flight scope requires explicit receive-time flight mode")
     if mode in ("receive_time_ground", "receive_time_flight"):
         key = "flight_receive_time_acknowledged" if mode == "receive_time_flight" else "ground_receive_time_acknowledged"
@@ -180,7 +185,7 @@ class OdometryBuilder:
         self.previous_clock_pair = now_wall_us, now_mono_us
         if (self.last_good_mono is not None and
                 now_mono_us - self.last_good_mono > self.cfg["max_source_gap_s"] * 1e6):
-            if self.cfg.get("scope") == "a_solo_flight":
+            if self.cfg.get("scope") in ("a_solo_flight", "b_solo_flight"):
                 if not self.recovering:
                     self.recovering = "source dropout; revalidating fresh poses"
                     self.resume_since = self.resume_last = self.resume_last_mono = None
@@ -194,7 +199,7 @@ class OdometryBuilder:
         self.tick(now_wall_us, now_mono_us)
         if (not isinstance(data, dict) or type(data.get("schema")) is not int or data["schema"] != 1
                 or data.get("tracker") != self.cfg["tracker"]
-                or type(data.get("sensor")) is not int or data["sensor"] != 0
+                or type(data.get("sensor")) is not int or data["sensor"] != self.cfg["sensor"]
                 or data.get("frame") != self.cfg["input_frame"]):
             raise ValueError("wrong source envelope")
         source = integer(data.get("server_stamp_us"), "source stamp", 1, 2**63 - 1)
@@ -258,7 +263,7 @@ class OdometryBuilder:
             elif self.last_pose != pose:
                 self.last_pose, self.pose_changed_mono = pose, recv_mono
             elif recv_mono - self.pose_changed_mono > self.cfg["max_identical_pose_s"] * 1e6:
-                if self.cfg.get("scope") == "a_solo_flight":
+                if self.cfg.get("scope") in ("a_solo_flight", "b_solo_flight"):
                     self.recovering = "exactly repeated pose stream; revalidating fresh poses"
                     self.resume_since = self.resume_last = self.resume_last_mono = None
                     self.resume_changes = 0
@@ -288,7 +293,7 @@ class GroundGate:
     """For commissioning only: disarmed+landed+fresh DDS time synchronization."""
     def __init__(self, cfg):
         self.cfg = cfg
-        self.flight_mode = cfg.get("scope") == "a_solo_flight"
+        self.flight_mode = cfg.get("scope") in ("a_solo_flight", "b_solo_flight")
         self.initial_ground_seen = False
         self.status = self.land = self.sync = None
         self.sync_count = 0

@@ -14,10 +14,11 @@ from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy
 from std_msgs.msg import String
 
 
-def run(reader, server, bind_ip, seconds, log_dir, *, continuous_ground=False):
+def run(reader, server, bind_ip, seconds, log_dir, *, continuous_ground=False,
+        tracker="planeA", sensor=0, topic="/payload/mocap/a/raw_sample"):
     rclpy.init(args=[])
-    node = Node("a_mocap_raw_source", start_parameter_services=False)
-    pub = node.create_publisher(String, "/payload/mocap/a/raw_sample",
+    node = Node(f"{tracker}_mocap_raw_source", start_parameter_services=False)
+    pub = node.create_publisher(String, topic,
         QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
                    durability=DurabilityPolicy.VOLATILE))
     log_dir = Path(log_dir)
@@ -34,10 +35,10 @@ def run(reader, server, bind_ip, seconds, log_dir, *, continuous_ground=False):
     signal.signal(signal.SIGINT, stopping)
     try:
         with (log_dir / "native.stderr.log").open("wb") as err:
-            child = subprocess.Popen([str(Path(reader).resolve()), server, "planeA", bind_ip,
+            child = subprocess.Popen([str(Path(reader).resolve()), server, tracker, bind_ip,
                                       str(seconds), *(["--continuous-ground"] if continuous_ground else [])], stdout=subprocess.PIPE, stderr=err, shell=False)
             (log_dir / "reader_process.json").write_text(json.dumps({
-                "pid": child.pid, "reader": str(reader), "purpose": "planeA bounded raw source"}),
+                "pid": child.pid, "reader": str(reader), "purpose": f"{tracker} bounded raw source"}),
                 encoding="utf-8")
             os.set_blocking(child.stdout.fileno(), False)
             selector.register(child.stdout, selectors.EVENT_READ)
@@ -56,7 +57,7 @@ def run(reader, server, bind_ip, seconds, log_dir, *, continuous_ground=False):
                     # Old samples are discarded here and freshness is checked downstream.
                     if lines:
                         data = json.loads(lines[-1])
-                        if (data.get("schema"), data.get("tracker"), data.get("sensor")) != (1, "planeA", 0):
+                        if (data.get("schema"), data.get("tracker"), data.get("sensor")) != (1, tracker, sensor):
                             raise RuntimeError("invalid native source identity")
                         msg = String()
                         msg.data = json.dumps(data, allow_nan=False)
@@ -90,12 +91,17 @@ def main():
     ap.add_argument("--seconds", type=float, default=30.)
     ap.add_argument("--log-dir", required=True)
     ap.add_argument("--continuous-ground", action="store_true", help="explicit continuous raw ground source; requires --seconds 0")
+    ap.add_argument("--tracker", default="planeA", choices=("planeA", "planeB"))
+    ap.add_argument("--sensor", type=int, default=0)
+    ap.add_argument("--topic", default="/payload/mocap/a/raw_sample")
     args = ap.parse_args()
     if args.continuous_ground and args.seconds != 0:
         ap.error("--continuous-ground requires --seconds 0")
     if not args.continuous_ground and not 1 <= args.seconds <= 120:
         ap.error("--seconds must be within 1..120")
-    run(args.reader, args.server, args.bind_ip, args.seconds, args.log_dir, continuous_ground=args.continuous_ground)
+    run(args.reader, args.server, args.bind_ip, args.seconds, args.log_dir,
+        continuous_ground=args.continuous_ground, tracker=args.tracker,
+        sensor=args.sensor, topic=args.topic)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,17 @@
+# Site copy for B-only catch-trajectory validation. Fill identity and confirm the field.
+scope: b_action_solo_v1
+hostname: FILL_ME
+board_serial: FILL_ME
+site_checked: false
+payload_removed: false
+expected_cells: 4
+positioning: external_local
+height_m: 0.4
+hover_s: 2.0
+climb_speed: 0.3
+xy_speed: 0.3
+radius_m: 6.0
+max_height_m: 2.0
+max_tilt_deg: 25.0
+takeoff_timeout_s: 25.0
+max_flight_s: 110.0

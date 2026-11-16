@@ -1,0 +1,223 @@
+import unittest
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from payload_catch.b_action_geometry import load_b_action_geometry
+from payload_catch.b_action_mission import BActionMission
+from payload_catch.b_action_runtime import (
+    B_ACTION_SCOPE,
+    BActionFlight,
+    BActionFlightConfig,
+    BActionSupervisor,
+    b_action_digest,
+    b_code_digest,
+    b_receipt_errors,
+)
+from payload_catch.mocap_odometry import OdometryBuilder, load_config as load_mocap_config
+
+
+class BActionMissionTests(unittest.TestCase):
+    def setUp(self):
+        self.geometry = load_b_action_geometry(ROOT / "config/b_action_solo.yaml")
+        self.a_pos = (1.2, -0.8, -1.0)
+        self.b_origin = (-1.5, 2.3, -0.1)
+        self.mission = BActionMission(self.geometry)
+        self.mission.start(self.b_origin)
+
+    def test_meet_and_depart_coordinates(self):
+        meet = self.geometry.meet_target_ned_m(self.a_pos)
+        self.assertAlmostEqual(meet[0], 1.2)
+        self.assertAlmostEqual(meet[1], -0.8)
+        self.assertAlmostEqual(meet[2], -0.4)  # 60 cm lower in NED (+0.60 Down)
+        depart = self.geometry.depart_target_ned_m(meet)
+        self.assertAlmostEqual(depart[0], 0.2)  # mocap -Y == NED North -1.0 m
+        self.assertAlmostEqual(depart[1], -0.8)
+        self.assertAlmostEqual(depart[2], -0.4)
+
+    def test_arbitrary_takeoff_origins_converge_to_planeA_rendezvous(self):
+        zero = (0.0, 0.0, 0.0)
+        for origin in ((0.0, 0.0, 0.0), (-2.0, 3.0, -0.2), (3.5, -1.7, 0.3)):
+            mission = BActionMission(self.geometry)
+            mission.start(origin)
+            cmd, target, action = mission.tick(0.0, origin, zero, self.a_pos, flight_healthy=True)
+            self.assertEqual(mission.phase, "TAKEOFF")
+            self.assertEqual(target, (origin[0], origin[1], self.a_pos[2] + 0.60))
+            self.assertIsNone(action)
+
+            takeoff_done = (origin[0], origin[1], self.a_pos[2] + 0.60)
+            mission.tick(1.0, takeoff_done, zero, self.a_pos, flight_healthy=True)
+            self.assertEqual(mission.phase, "APPROACH")
+
+            cmd, target, _ = mission.tick(2.0, takeoff_done, zero, self.a_pos, flight_healthy=True)
+            self.assertEqual(target, (self.a_pos[0], self.a_pos[1], self.a_pos[2] + 0.60))
+            # Velocity points toward planeA
+            self.assertEqual(cmd[0] > 0, self.a_pos[0] > origin[0])
+            self.assertEqual(cmd[1] > 0, self.a_pos[1] > origin[1])
+
+    def test_full_mission_flow_takeoff_meet_settle_depart_land(self):
+        zero = (0.0, 0.0, 0.0)
+        meet = self.geometry.meet_target_ned_m(self.a_pos)
+        depart = self.geometry.depart_target_ned_m(meet)
+
+        self.mission.tick(0.0, self.b_origin, zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "TAKEOFF")
+
+        # Vertical climb completes at B origin XY, meet altitude
+        self.mission.tick(2.0, (self.b_origin[0], self.b_origin[1], meet[2]), zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "APPROACH")
+
+        # Approach completes when reaching planeA XY & -0.60m Z
+        self.mission.tick(5.0, meet, zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "ALIGN_SETTLE")
+
+        # Settle instability resets back to APPROACH
+        self.mission.tick(6.0, (meet[0] + 0.3, meet[1], meet[2]), zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "APPROACH")
+        self.mission.tick(7.0, meet, zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "ALIGN_SETTLE")
+
+        # Continuous 2.0 s settle triggers DEPART_TRANSLATE
+        cmd, _, action = self.mission.tick(8.9, meet, zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "ALIGN_SETTLE")
+        self.assertEqual(cmd, [0.0, 0.0, 0.0])
+        self.assertIsNone(action)
+
+        cmd, target, action = self.mission.tick(9.0, meet, zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "DEPART_TRANSLATE")
+        self.assertEqual(target, depart)
+        self.assertLess(cmd[0], 0.0)  # Moving along mocap -Y (NED North negative)
+        self.assertAlmostEqual(cmd[1], 0.0)
+        self.assertIsNone(action)
+
+        # Reach depart target and settle 2.0 s -> land
+        self.mission.tick(13.0, depart, zero, self.a_pos, flight_healthy=True)
+        self.assertEqual(self.mission.phase, "DEPART_SETTLE")
+        self.assertIsNone(self.mission.tick(14.9, depart, zero, self.a_pos, flight_healthy=True)[2])
+        cmd, _, action = self.mission.tick(15.0, depart, zero, self.a_pos, flight_healthy=True)
+        self.assertIsNone(cmd)
+        self.assertEqual(action, "land")
+        self.assertEqual(self.mission.phase, "LAND_REQUESTED")
+
+    def test_px4_relative_offset_mapping_ignores_px4_origin_shift(self):
+        flight = BActionFlight(self.geometry)
+        b_mocap = (0.0, 0.0, 0.0)
+        b_px4 = (10.0, -5.0, 0.2)
+        vel, px4_target, land = flight.step(
+            0.0, "FLY", b_mocap, b_mocap, (0.0, 0.0, 0.0), self.a_pos, b_px4
+        )
+        self.assertFalse(land)
+        self.assertIsNotNone(vel)
+        self.assertEqual(flight.last_phase, "TAKEOFF")
+        self.assertAlmostEqual(px4_target[0], 10.0)
+        self.assertAlmostEqual(px4_target[1], -5.0)
+        self.assertAlmostEqual(px4_target[2], -0.2)
+
+        # Climb to meet altitude -> transitions to APPROACH toward planeA XY
+        b_mocap_up = (0.0, 0.0, -0.4)
+        b_px4_up = (10.0, -5.0, -0.2)
+        vel, px4_target, land = flight.step(
+            1.0, "FLY", b_mocap, b_mocap_up, (0.0, 0.0, 0.0), self.a_pos, b_px4_up
+        )
+        self.assertEqual(flight.last_phase, "APPROACH")
+        self.assertAlmostEqual(px4_target[0], b_px4_up[0] + (self.a_pos[0] - b_mocap_up[0]))
+        self.assertAlmostEqual(px4_target[1], b_px4_up[1] + (self.a_pos[1] - b_mocap_up[1]))
+        self.assertAlmostEqual(px4_target[2], b_px4_up[2] + (self.a_pos[2] + 0.60 - b_mocap_up[2]))
+
+    def test_missing_planeA_or_health_loss_requests_land(self):
+        cmd, _, action = self.mission.tick(0.0, self.b_origin, (0.0, 0.0, 0.0), None, flight_healthy=True)
+        self.assertIsNone(cmd)
+        self.assertEqual(action, "land")
+        self.assertEqual(self.mission.phase, "ABORT")
+
+        m2 = BActionMission(self.geometry)
+        m2.start(self.b_origin)
+        cmd, _, action = m2.tick(0.0, self.b_origin, (0.0, 0.0, 0.0), self.a_pos, flight_healthy=False)
+        self.assertIsNone(cmd)
+        self.assertEqual(action, "land")
+        self.assertEqual(m2.phase, "ABORT")
+
+    def test_b_supervisor_start_and_config_validation(self):
+        cfg = BActionFlightConfig(
+            hostname="FAKE_B",
+            board_serial="FAKE_B_SERIAL",
+            site_checked=True,
+            payload_removed=True,
+        ).validate()
+        sup = BActionSupervisor(cfg, self.geometry, execute=True)
+        sup.phase = "READY"
+        telemetry = dict(
+            position=list(self.b_origin),
+            px4_position=[1.0, 2.0, -0.1],
+            heading=0.0,
+            landed=True,
+            armed=False,
+            reset_counters=[0] * 5,
+        )
+        self.assertTrue(sup.start(1.0, telemetry, []))
+        self.assertEqual(sup.state("sess", 1.0)["px4_origin"], [1.0, 2.0, -0.1])
+        self.assertEqual(sup.state("sess", 1.0)["scope"], "b_action_solo_v1")
+
+    def test_b_mocap_config_and_receipt_validation(self):
+        cfg_m, transform = load_mocap_config(ROOT / "config/mocap_b.solo_flight.yaml")
+        self.assertEqual(cfg_m["scope"], "b_solo_flight")
+        self.assertEqual(cfg_m["tracker"], "planeB")
+        self.assertEqual(cfg_m["sensor"], 1)
+        self.assertEqual(cfg_m["expected_system_id"], 2)
+        builder = OdometryBuilder(cfg_m, transform)
+        self.assertTrue(builder.cfg["output_topic"].startswith("/px4_1/"))
+
+        cfg = BActionFlightConfig(
+            hostname="FAKE_B",
+            board_serial="FAKE_B_SERIAL",
+            site_checked=True,
+            payload_removed=True,
+        ).validate()
+        identity = {"hostname": "FAKE_B", "board_serial": "FAKE_B_SERIAL", "boot_id": "BOOT_B"}
+        receipt = dict(
+            schema=B_ACTION_SCOPE,
+            scope=B_ACTION_SCOPE,
+            passed=True,
+            checked_at=100.0,
+            drone_ids=[1],
+            system_id=2,
+            battery_min=0.4,
+            rc=True,
+            gps=False,
+            release_allowed=False,
+            config_digest=cfg.digest,
+            code_digest=b_code_digest(ROOT),
+            action_digest=b_action_digest(ROOT / "config/b_action_solo.yaml"),
+            identity=identity,
+            params_checked=[1],
+            param_profile="indoor",
+            params_sha256="a" * 64,
+        )
+        self.assertEqual(
+            b_receipt_errors(
+                receipt,
+                cfg,
+                identity,
+                b_code_digest(ROOT),
+                110.0,
+                action_digest=b_action_digest(ROOT / "config/b_action_solo.yaml"),
+            ),
+            [],
+        )
+        bad = dict(receipt, system_id=1)
+        self.assertTrue(
+            b_receipt_errors(
+                bad,
+                cfg,
+                identity,
+                b_code_digest(ROOT),
+                110.0,
+                action_digest=b_action_digest(ROOT / "config/b_action_solo.yaml"),
+            )
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

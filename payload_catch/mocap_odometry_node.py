@@ -38,16 +38,19 @@ class MocapOdometry(Node):
                 raise ValueError("PX4 output refused: " + "; ".join(issues))
             if not isolated_test:
                 serial = Path("/proc/device-tree/serial-number").read_text().strip("\0\n")
-                if serial != "1612425621719":
+                if cfg["scope"] == "a_solo_flight" and serial != "1612425621719":
                     raise ValueError("not verified A hardware")
+                if cfg["scope"] == "b_solo_flight" and not serial:
+                    raise ValueError("missing B board serial")
         if send_to_px4 and cfg.get("output_pose_frame") == "px4_heading_aligned_ned":
             ref = cfg["heading_reference"]
             if not 0 <= time.time_ns() // 1000 - ref["collected_wall_us"] <= 600_000_000:
                 raise ValueError("heading snapshot stale/future; recollect explicitly")
             if not isolated_test and Path("/proc/sys/kernel/random/boot_id").read_text().strip() != ref["boot_id"]:
                 raise ValueError("heading snapshot belongs to another Jetson boot")
-        super().__init__("a_mocap_odometry", start_parameter_services=False)
-        self.flight_mode = cfg["scope"] == "a_solo_flight"
+        b_mode = cfg["scope"] == "b_solo_flight"
+        super().__init__("b_mocap_odometry" if b_mode else "a_mocap_odometry", start_parameter_services=False)
+        self.flight_mode = cfg["scope"] in ("a_solo_flight", "b_solo_flight")
         self.flight_started_mono = time.monotonic_ns() // 1000
         self.ev_seen = False
         self.fixed_mode = cfg.get("output_pose_frame") == "fixed_lab_navigation"
@@ -76,19 +79,21 @@ class MocapOdometry(Node):
             raise ValueError("unsupported px4_msgs VehicleOdometry schema")
         qos = QoSProfile(depth=1, reliability=ReliabilityPolicy.BEST_EFFORT,
                          durability=DurabilityPolicy.VOLATILE)
-        self.preview = self.create_publisher(VehicleOdometry, "/payload/mocap/a/odometry_preview", qos)
-        self.status_out = self.create_publisher(String, "/payload/mocap/a/bridge_status", 5)
+        prefix = "/payload/mocap/b/" if b_mode else "/payload/mocap/a/"
+        fmu_prefix = "/px4_1/fmu/out/" if b_mode else "/fmu/out/"
+        self.preview = self.create_publisher(VehicleOdometry, prefix + "odometry_preview", qos)
+        self.status_out = self.create_publisher(String, prefix + "bridge_status", 5)
         self.px4 = (self.create_publisher(VehicleOdometry, cfg["output_topic"], qos)
                     if send_to_px4 else None)
         self.raw_sub = self.create_subscription(String, cfg["input_topic"], self.receive, qos)
-        self.status_sub = self.create_subscription(VehicleStatus, "/fmu/out/vehicle_status_v1",
+        self.status_sub = self.create_subscription(VehicleStatus, fmu_prefix + "vehicle_status_v1",
             lambda msg: self.ground.record_status(msg, time.monotonic_ns() // 1000), qos)
-        self.land_sub = self.create_subscription(VehicleLandDetected, "/fmu/out/vehicle_land_detected",
+        self.land_sub = self.create_subscription(VehicleLandDetected, fmu_prefix + "vehicle_land_detected",
             lambda msg: self.ground.record_land(msg, time.monotonic_ns() // 1000), qos)
-        self.sync_sub = self.create_subscription(TimesyncStatus, "/fmu/out/timesync_status",
+        self.sync_sub = self.create_subscription(TimesyncStatus, fmu_prefix + "timesync_status",
             lambda msg: self.ground.record_sync(msg, *clock_pair(self)), qos)
         if self.fixed_mode:
-            self.flags_sub = self.create_subscription(EstimatorStatusFlags, "/fmu/out/estimator_status_flags",
+            self.flags_sub = self.create_subscription(EstimatorStatusFlags, fmu_prefix + "estimator_status_flags",
                 lambda msg: setattr(self, "fixed_status", (msg, time.monotonic_ns()//1000)), qos)
         self.create_timer(.02, self.watch)
         self.create_timer(.5, self.report)
