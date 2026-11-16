@@ -43,10 +43,10 @@ from .solo_validation import ACTIVE, read_receipt
 from .solo_validation_node import KINDS, OTHER_CONTROL, SoloNode, bus_qos
 
 
-def _extract_mocap_deque(buf, now):
+def _extract_mocap_deque(buf, now, max_age=0.2):
     valid = (
         len(buf) >= 2
-        and now - buf[-1][0] <= 0.2
+        and now - buf[-1][0] <= max_age
         and buf[-1][0] - buf[0][0] >= 0.03
     )
     if not valid:
@@ -127,8 +127,8 @@ class BHealth:
         px4_pos = [get(p, k, math.nan) for k in ("x", "y", "z")]
         px4_vel = [get(p, k, math.nan) for k in ("vx", "vy", "vz")]
 
-        b_ok, b_pos, b_vel, b_heading = _extract_mocap_deque(self.b_mocap, mono)
-        a_ok, a_pos, _, _ = _extract_mocap_deque(self.a_mocap, mono)
+        b_ok, b_pos, b_vel, b_heading = _extract_mocap_deque(self.b_mocap, mono, max_age=0.2)
+        a_ok, a_pos, _, _ = _extract_mocap_deque(self.a_mocap, mono, max_age=0.5)
 
         telemetry = dict(
             status_fresh=fresh["status"],
@@ -203,6 +203,9 @@ class BActionNode(SoloNode):
             self.trajectory_pub = self.create_publisher(
                 TrajectorySetpoint, topic_for(1, "in/trajectory_setpoint"), qos_out()
             )
+
+    def load_flight_config(self, path):
+        return load_b_flight_config(path)
 
     def configure_extra(self, param):
         self.cfg = load_b_flight_config(param("config"))
@@ -304,6 +307,24 @@ class BActionNode(SoloNode):
 
     def tick(self):
         if self.role == "supervisor":
+            now, wall = time.monotonic(), self.wall_time()
+            peer_fresh = self.peer_watch.fresh(wall, now)
+            if (
+                self.core.phase == "FLY"
+                and peer_fresh
+                and self.peer.get("phase") in ("DEPART_TRANSLATE", "DEPART_SETTLE", "LAND_REQUESTED")
+            ):
+                # Override observe() output for supervisor FLY once catch_anchor is latched.
+                orig_observe = self.health.observe
+                def _observe_depart():
+                    snap, tel = orig_observe()
+                    tel["require_a_mocap"] = False
+                    return snap, tel
+                self.health.observe = _observe_depart
+                try:
+                    return super().tick()
+                finally:
+                    self.health.observe = orig_observe
             return super().tick()
         now, wall = time.monotonic(), self.wall_time()
         if now - self.last_graph > 0.25:
@@ -312,9 +333,10 @@ class BActionNode(SoloNode):
         snapshot, telemetry = self.health.observe()
         peer_fresh = self.peer_watch.fresh(wall, now)
         phase = self.peer.get("phase", "CHECK") if peer_fresh else "STALE"
+        require_a = self.core.last_phase not in ("DEPART_TRANSLATE", "DEPART_SETTLE", "LAND_REQUESTED")
         health_errors = (
             flight_reasons(snapshot, require_rc=True)
-            + b_hardware_errors(telemetry, self.cfg)
+            + b_hardware_errors(telemetry, self.cfg, require_a_mocap=require_a)
             + self.graph_errors
         )
         healthy = not health_errors

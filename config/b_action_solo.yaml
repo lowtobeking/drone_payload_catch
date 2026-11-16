@@ -9,7 +9,7 @@ max_horizontal_speed_m_s: 0.30
 max_vertical_speed_m_s: 0.30
 waypoint_xy_tolerance_m: 0.15
 waypoint_height_tolerance_m: 0.10
-waypoint_speed_tolerance_m_s: 0.15
+waypoint_speed_tolerance_m_s: 0.25
 takeoff_timeout_s: 25.0
 approach_timeout_s: 35.0
 settle_timeout_s: 15.0

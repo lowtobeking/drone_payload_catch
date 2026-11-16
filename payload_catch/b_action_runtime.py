@@ -114,13 +114,15 @@ def b_code_digest(root):
     return h.hexdigest()
 
 
-def b_hardware_errors(telemetry, cfg):
+def b_hardware_errors(telemetry, cfg, *, require_a_mocap=None):
     out = []
+    if require_a_mocap is None:
+        require_a_mocap = telemetry.get("require_a_mocap", True)
     if not telemetry.get("source_ok", False):
         out.append("PX4 B source timestamp stale / invalid")
     if telemetry.get("b_mocap_ok") is False:
         out.append("planeB mocap missing/stale")
-    if telemetry.get("a_mocap_ok") is False:
+    if require_a_mocap and telemetry.get("a_mocap_ok") is False:
         out.append("planeA mocap missing/stale")
     if not telemetry.get("identity_ok"):
         out.append("B SYSID2/component1 not freshly verified")

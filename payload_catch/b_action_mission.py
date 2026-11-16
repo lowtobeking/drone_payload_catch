@@ -117,6 +117,7 @@ class BActionMission:
         elif self.phase == "DEPART_SETTLE":
             if not stable:
                 self.phase = "DEPART_TRANSLATE"
+                self.phase_started = now
                 self.stable_since = None
             elif now - self.stable_since >= g.settle_before_land_s:
                 self.phase = "LAND_REQUESTED"

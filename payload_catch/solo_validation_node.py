@@ -160,6 +160,9 @@ class SoloNode(Node):
     start_confirm = "A_ONLY_TAKEOFF"
     log_prefix = "A_SOLO "
 
+    def load_flight_config(self, path):
+        return load_config(path)
+
     def configure_extra(self, param):
         pass
 
@@ -183,7 +186,7 @@ class SoloNode(Node):
                               ("host_profile", ""), ("execute", False)):
             self.declare_parameter(name, default)
         param = lambda key: self.get_parameter(key).value
-        self.cfg = load_config(param("config"))
+        self.cfg = self.load_flight_config(param("config"))
         self.execute = param("execute")
         self.root = Path(param("source_root")).resolve()
         self.configure_extra(param)
