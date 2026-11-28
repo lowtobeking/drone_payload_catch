@@ -1,12 +1,55 @@
+# 编译与缓存产物
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+*.o
+*.so
+*.a
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 build/
+dist/
 install/
+c_generated_code/
+
+# 第三方依赖本体
+venv/
+.venv/
+node_modules/
+
+# 日志与实飞大数据 / 媒体 / 模型权重
 log/
 logs/
 *.log
+*.bag
+*.db3
+*.mcap
+*.ulg
+*.mp4
+*.avi
+*.pth
+*.pt
+*.onnx
+*.engine
+*.bin
 
-# LaTeX 编译中间产物（保留 .tex / .md / .pdf）
+# 敏感信息与本机 / IDE 配置
+.env
+.env.*
+!.env.example
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+~$*.docx
+*:Zone.Identifier
+
+# LaTeX 编译产物（保留 .tex / .md，忽略 .pdf 与中间文件）
+docs/paper_draft/*.pdf
 docs/paper_draft/*.aux
 docs/paper_draft/*.fdb_latexmk
 docs/paper_draft/*.fls
@@ -14,14 +57,6 @@ docs/paper_draft/*.out
 docs/paper_draft/*.synctex.gz
 docs/paper_draft/*.toc
 docs/paper_draft/tstex_modules/
-
-# Word 临时锁文件
-~$*.docx
-
-# Local test caches and Windows download metadata
-.pytest_cache/
-*.pyo
-*:Zone.Identifier
 
 # Report run artifacts remain local; keep summaries and reproducible entry scripts.
 /report/*/*
