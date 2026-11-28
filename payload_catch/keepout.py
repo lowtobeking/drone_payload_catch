@@ -1,12 +1,21 @@
 #!/usr/bin/env python3
 """keepout.py —— 速度级 CBF 防碰（C5）与安全投影（无 ROS 依赖）。
 
-  h(r)=‖r‖²−d_safe²，  r=p_A−p_B
-  条件  ḣ+αh ≥ 0  ⇔  r·v_B ≤ r·v_A + (α/2)h          （B 的约束）
-  ⇒ 指数 CBF：h(t) ≥ h(0)e^{−αt} ⇒ ‖r(t)‖ ≥ d_safe·e^{−αt/2}（永不碰撞）
-  可行条件：  c ≥ −‖r‖·v_max
+包含两套安全投影（均保持零 ROS 依赖、毫秒级闭式求解）：
+1. 经典球形速度级 CBF（`cbf_bound` / `project_cbf`，保留兼容旧对照与外部基线）：
+   h(r)=‖r‖²−d_safe²，r=p_A−p_B，条件 r·v_B ≤ r·v_A + (α/2)h。
+2. 论文升级版（docs/PAPER_SPEC.md §3.5）：**单边延迟 + 速度前向预测 + 分轴各向异性椭球延迟鲁棒 CBF**
+   (`ellipsoid_error_bounds` / `project_ellipsoid_cbf` / `project_room_fence_cbf`)：
+   - 权重矩阵 P = diag(1/a², 1/a², 1/c²)（默认 a=0.70m, c=1.10m）；
+   - 误差仅来自 A 机延迟数传包，一阶速度前向预测把误差压至二阶加速度项 ½ a_max d²；
+   - 闭式障碍收紧 Δ_h(ρ_E) = 2ρ_E + ρ_E²；
+   - 分轴导数放缩 Δ_ḣ 避免水平机动界污染垂向约束，彻底根除 Δz∈[1.35,1.55]m 对正死锁。
 """
 from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Dict, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -53,3 +62,170 @@ def project_cbf(v_nom, r, c, v_max):
     nw = float(np.linalg.norm(perp))
     w = perp if (nw <= w_max or nw < 1e-12) else perp * (w_max / nw)
     return c_e * e + w
+
+
+# ==============================================================================
+# 论文 §3.5：基于速度前向预测的分轴各向异性椭球延迟鲁棒 CBF
+# ==============================================================================
+
+@dataclass(frozen=True)
+class EllipsoidCBFParams:
+    """椭球安全区与延迟鲁棒参数（与 docs/PAPER_SPEC.md §3.5 对齐）。"""
+    a: float = 0.70          # 水平安全半轴 (m)
+    c: float = 1.10          # 垂向安全半轴 (m)
+    a_xy_max: float = 3.0    # A 机水平最大机动加速度界 (m/s²)
+    a_z_max: float = 2.0     # A 机垂向最大机动加速度界 (m/s²)
+    alpha: float = 1.5       # CBF 衰减增益 (1/s)
+    v_max: float = 5.0       # B 机速度范数上限 (m/s)
+
+
+def ellipsoid_error_bounds(
+    d_max: float,
+    a: float = 0.70,
+    c: float = 1.10,
+    a_xy_max: float = 3.0,
+    a_z_max: float = 2.0,
+) -> Tuple[float, float]:
+    """计算椭球归一化空间下的二阶位置误差界 ρ_E 与一阶速度误差界 ρ_v。"""
+    d = max(0.0, float(d_max))
+    a = max(float(a), 1e-6)
+    c = max(float(c), 1e-6)
+    e_r_xy = 0.5 * max(0.0, float(a_xy_max)) * d * d
+    e_r_z = 0.5 * max(0.0, float(a_z_max)) * d * d
+    e_v_xy = max(0.0, float(a_xy_max)) * d
+    e_v_z = max(0.0, float(a_z_max)) * d
+    rho_e = math.hypot(e_r_xy / a, e_r_z / c)
+    rho_v = math.hypot(e_v_xy / a, e_v_z / c)
+    return rho_e, rho_v
+
+
+def ellipsoid_tightening(rho_e: float) -> float:
+    """闭式障碍收紧量 Δ_h(ρ_E) = (1 + ρ_E)² - 1 = 2ρ_E + ρ_E²。"""
+    r = max(0.0, float(rho_e))
+    return 2.0 * r + r * r
+
+
+def project_ellipsoid_cbf(
+    v_nom: Sequence[float],
+    p_a_del: Sequence[float],
+    v_a_del: Sequence[float],
+    p_b: Sequence[float],
+    age_tau: float,
+    d_max: float,
+    a: float = 0.70,
+    c: float = 1.10,
+    a_xy_max: float = 3.0,
+    a_z_max: float = 2.0,
+    alpha: float = 1.5,
+    v_max: float = 5.0,
+    v_b_bound: Optional[float] = None,
+) -> Tuple[np.ndarray, Dict[str, float]]:
+    """速度前向预测 + 分轴各向异性椭球延迟鲁棒 CBF（闭式解析投影）。
+
+    坐标约定：支持任意一致的 3D 笛卡尔系（NED 或 ENU），第 0/1 轴为水平，第 2 轴为垂向。
+    返回 `(v_safe, info)`，其中 `info` 含 `h_rob`, `rho_e`, `c_eff`, `delta_h`, `delta_h_dot`, `active`。
+    """
+    v_nom_arr = np.asarray(v_nom, float).reshape(3)
+    p_a = np.asarray(p_a_del, float).reshape(3)
+    v_a = np.asarray(v_a_del, float).reshape(3)
+    p_b_arr = np.asarray(p_b, float).reshape(3)
+
+    d = max(0.0, float(d_max))
+    tau = max(0.0, min(float(age_tau), d)) if d > 0.0 else 0.0
+    p_a_hat = p_a + v_a * tau
+    r_hat = p_a_hat - p_b_arr
+
+    a = max(float(a), 1e-6)
+    c = max(float(c), 1e-6)
+    p_diag = np.array([1.0 / (a * a), 1.0 / (a * a), 1.0 / (c * c)], dtype=float)
+    p_sqrt = np.array([1.0 / a, 1.0 / a, 1.0 / c], dtype=float)
+
+    rho_e, rho_v = ellipsoid_error_bounds(d, a=a, c=c, a_xy_max=a_xy_max, a_z_max=a_z_max)
+    delta_h = ellipsoid_tightening(rho_e)
+    h_nom = float(np.sum(p_diag * r_hat * r_hat)) - 1.0
+    h_rob = h_nom - delta_h
+
+    # 分轴各向异性导数扰动上界 Δ_ḣ（避免水平最大加速度污染垂向对正约束）
+    term_axis = 2.0 * (
+        ((abs(r_hat[0]) + abs(r_hat[1])) / (a * a)) * max(0.0, float(a_xy_max)) * d
+        + (abs(r_hat[2]) / (c * c)) * max(0.0, float(a_z_max)) * d
+    )
+    vb_cap = float(v_max if v_b_bound is None else min(v_max, max(0.0, v_b_bound)))
+    # 保守估计 ‖P^{1/2} v_B‖ ≤ vb_cap / min(a, c)
+    vb_norm_p = vb_cap / min(a, c)
+    va_norm_p = float(np.linalg.norm(p_sqrt * v_a))
+    term_cross = 2.0 * rho_e * (va_norm_p + vb_norm_p + rho_v)
+    delta_h_dot = term_axis + term_cross
+
+    n = 2.0 * p_diag * r_hat
+    b_rob = 2.0 * float(np.dot(r_hat, p_diag * v_a)) + float(alpha) * h_rob - delta_h_dot
+
+    v_safe = project_cbf(v_nom_arr, n, b_rob, float(v_max))
+    active = bool(float(np.linalg.norm(v_safe - v_nom_arr)) > 1e-9)
+    info = {
+        'h_nom': h_nom,
+        'h_rob': h_rob,
+        'rho_e': rho_e,
+        'rho_v': rho_v,
+        'c_eff': c * (1.0 + rho_e),
+        'a_eff': a * (1.0 + rho_e),
+        'delta_h': delta_h,
+        'delta_h_dot': delta_h_dot,
+        'active': float(active),
+    }
+    return v_safe, info
+
+
+def project_room_fence_cbf(
+    v_nom: Sequence[float],
+    p_ned: Sequence[float],
+    x_bounds: Tuple[float, float],
+    y_bounds: Tuple[float, float],
+    z_bounds: Tuple[float, float],
+    alpha: float = 1.5,
+    v_max: float = 5.0,
+) -> np.ndarray:
+    """室内长/宽/高 6 平面静态 CBF 护栏（NED：z_bounds=(z_ceil_ned, z_floor_ned)，z_ceil < z_floor）。"""
+    v = np.asarray(v_nom, float).reshape(3).copy()
+    p = np.asarray(p_ned, float).reshape(3)
+    bounds = (x_bounds, y_bounds, z_bounds)
+    for axis, (lo, hi) in enumerate(bounds):
+        if lo >= hi:
+            continue
+        # 下界 h = p - lo ≥ 0 ⇒ v ≥ -α (p - lo)
+        v_min = -alpha * (p[axis] - lo)
+        # 上界 h = hi - p ≥ 0 ⇒ v ≤  α (hi - p)
+        v_max_ax = alpha * (hi - p[axis])
+        if v[axis] < v_min:
+            v[axis] = v_min
+        if v[axis] > v_max_ax:
+            v[axis] = v_max_ax
+    n = float(np.linalg.norm(v))
+    if n > v_max and n > 1e-12:
+        v *= v_max / n
+    return v
+
+
+def _selftest() -> bool:
+    rho_e, _ = ellipsoid_error_bounds(0.20, a=0.70, c=1.10, a_xy_max=3.0, a_z_max=2.0)
+    assert abs(rho_e - 0.0931) < 1e-3, f'unexpected rho_e={rho_e}'
+    assert abs(1.10 * (1.0 + rho_e) - 1.202) < 5e-3
+    # 平飞对正 Δz=1.45m（NED: p_A.z=-3.25, p_B.z=-1.80）下，合理垂向加速度界不触发下压死锁
+    v_safe, info = project_ellipsoid_cbf(
+        v_nom=[1.0, 0.0, 0.0],
+        p_a_del=[0.0, 0.0, -3.25],
+        v_a_del=[1.0, 0.0, 0.0],
+        p_b=[0.20, 0.0, -1.80],
+        age_tau=0.20,
+        d_max=0.20,
+        a_xy_max=1.5,
+        a_z_max=0.5,
+        v_b_bound=1.5,
+    )
+    assert info['h_rob'] > 0.0 and abs(v_safe[2]) < 1e-9, f'unexpected deflection: {v_safe}, {info}'
+    print(f'keepout 自测通过 (rho_e={rho_e:.4f}, c_eff={info["c_eff"]:.3f}m)')
+    return True
+
+
+if __name__ == '__main__':
+    raise SystemExit(0 if _selftest() else 1)

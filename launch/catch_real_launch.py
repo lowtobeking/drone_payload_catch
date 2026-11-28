@@ -1,20 +1,12 @@
 #!/usr/bin/env python3
-"""catch_real_launch.py —— **真机** M6 任务启动（无 Gazebo、无 PX4 SITL）。
+"""catch_real_launch.py —— **真机**双机空中交接任务启动（无 Gazebo、无 PX4 SITL）。
 
-与 SITL（catch_stack_launch.py）的区别：
-  · 不启动 gz / payload_node（载荷状态来自**真实感知**源，需另跑一个发布 /payload/state 的节点）；
-  · A 不再广播真值：a_node publish_state:=false；改由 **relnav_node** 从 RTK/视觉发布 /drone_a/state；
-  · b_node 打开 **contact_detect**（真机接触事件触发捕获/锁扣），rel_* 噪声置 0。
-
-真机前置（见 report/real_hardware_bringup.md）：
-  · 两机 RTK（或 UWB/动捕）已发布到 a_rtk_topic / b_rtk_topic；
-  · B 的 PX4 本地 NED 与 relnav 的世界原点已标定（b_offset）；
-  · 释放机构、末端（托盘/漏斗）、接触检测（可选 /payload/contact）就绪。
-
-用法（先 source 真机环境）：
-  ros2 launch payload_catch catch_real_launch.py a_hover:="[0,0,-4.5]" b_standby:="[0,0,-3.5]" \
-    b_offset:="[5.0,0,0]" source:=rtk a_rtk_topic:=/rtk/a b_rtk_topic:=/rtk/b \
-    a_lever:="[实测天线到机体原点]" b_lever:="[实测天线到机体原点]"
+支持两种真机模式：
+  · 论文双链路物理隔离模式（`paper_mode:=true`，对应 docs/PAPER_SPEC.md §2.2–3.5）：
+    - 5 GHz Wi-Fi 仅用于单机私有动捕自定位，B 机不拉起跨机 `relnav_node`；
+    - A/B 机间仅通过 USB-TTL 44 B `telemetry_bridge` 全双工数传交互；
+    - 自动激活 `ellipsoid_cbf`、`blind_ballistic_intercept`、`room_fence_cbf`、`a_dive=1.6`、`release_gate_mode=certificate`，并透传 `aero_calib_file`。
+  · 兼容模式（`paper_mode:=false`，默认）：保留旧版 `relnav_node` 拓扑与既有门禁测试兼容。
 """
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
@@ -36,6 +28,10 @@ from payload_catch.payload_servo import ServoConfig, servo_signature
 
 def _f(a):
     return ParameterValue(LaunchConfiguration(a), value_type=float)
+
+
+def _i(a):
+    return ParameterValue(LaunchConfiguration(a), value_type=int)
 
 
 def _b(a):
@@ -86,6 +82,56 @@ def generate_launch_description(default_role='both'):
         # 协同
         'coord_mode': 'handshake',
         'land_after_catch_s': '6.0',
+        # ── 论文双链路物理隔离模式（docs/PAPER_SPEC.md §2.2–3.5，默认 false 保持旧配置兼容）──
+        'paper_mode': 'false',
+        'telemetry_bridge_enable': 'false',
+        'telemetry_transport': 'serial',        # serial | udp
+        'telemetry_serial_port': '/dev/ttyUSB0',
+        'telemetry_serial_baud': '115200',
+        'telemetry_local_host': '127.0.0.1',
+        'telemetry_local_port': '14601',
+        'telemetry_peer_host': '127.0.0.1',
+        'telemetry_peer_port': '14602',
+        'telemetry_k_burst': '5',
+        'telemetry_burst_dt_s': '0.03',
+        'telemetry_inject_delay_s': '0.0',
+        'telemetry_inject_jitter_s': '0.0',
+        'telemetry_inject_drop_prob': '0.0',
+        'aero_calib_file': '',
+        'release_gate_mode': 'heuristic',       # paper_mode 下自动切换为 certificate
+        'm0_kg': '2.0',
+        'payload_mass_init': '0.20',
+        'online_mass_id': 'true',
+        'hover_throttle_empty': '0.45',
+        'adaptive_gap_enable': 'false',
+        'b_base_alt': '1.80',
+        'aero_debias_enable': 'true',
+        'use_abs_sigma': 'false',
+        'sigma_tau_servo': '0.02',
+        'servo_delay_mean_s': '0.06',
+        'comm_delay_max_s': '0.20',
+        'pre_release_level_window_s': '0.20',
+        'weight_loss_ff_enable': 'true',
+        'weight_loss_ff_s': '0.35',
+        'escape_pitch_forward': 'true',
+        'escape_speed_xy': '1.4',
+        'escape_climb_vz': '0.8',
+        'escape_duration_s': '1.5',
+        'keepout_mode': 'repulse',              # paper_mode 下自动切换为 ellipsoid_cbf
+        'ellipsoid_a': '0.70',
+        'ellipsoid_c': '1.10',
+        'ellipsoid_a_xy_max': '1.5',
+        'ellipsoid_a_z_max': '0.5',
+        'room_fence_cbf': 'false',
+        'room_x_bounds': '[-4.5, 4.5]',
+        'room_y_bounds': '[-3.0, 3.0]',
+        'room_z_bounds': '[-4.0, -0.5]',
+        'blind_ballistic_intercept': 'false',
+        'payload_drag_quad': '0.018',
+        'm_hat_prior': '0.20',
+        'admittance_soft_catch': 'true',
+        'release_fuse_margin_s': '0.25',
+        'net_lever_arm_ned': '[0.0, 0.0, -0.18]',
     }
     decls = [DeclareLaunchArgument(k, default_value=v) for k, v in args.items()]
 
@@ -132,6 +178,22 @@ def _nodes(context):
         raise ValueError('PWM flight release requires the dual-aircraft handshake')
     # Plans always describe actual detachment; readiness still blocks disabled hardware.
     delay=cfg.release_delay_s
+    paper_mode = LaunchConfiguration('paper_mode').perform(context).lower() == 'true'
+    bridge_en = paper_mode or (LaunchConfiguration('telemetry_bridge_enable').perform(context).lower() == 'true')
+    if paper_mode:
+        # 论文双链路物理隔离预设（仅在保持旧默认值时升级，显式传参优先）
+        paper_defaults = {
+            'a_dive': ('3.0', '1.6'),
+            'keepout_mode': ('repulse', 'ellipsoid_cbf'),
+            'blind_ballistic_intercept': ('false', 'true'),
+            'room_fence_cbf': ('false', 'true'),
+            'adaptive_gap_enable': ('false', 'true'),
+            'release_gate_mode': ('heuristic', 'certificate'),
+        }
+        for key, (old_default, new_default) in paper_defaults.items():
+            if context.launch_configurations.get(key) == old_default:
+                context.launch_configurations[key] = new_default
+
     relnav = Node(package='payload_catch', executable='relnav_node', name='relnav_node',
                   output='screen',
                   parameters=[{
@@ -160,9 +222,29 @@ def _nodes(context):
                            'preflight_require_gps': _b('preflight_require_gps'),
                            'preflight_require_rc': True,
                           'release_lead': delay + .2,
-                          'publish_state': False,     # 真机：A 不广播真值，改由 relnav
+                          'publish_state': bridge_en,   # 双链路数传隔离下 A 发布本机状态给本机 telemetry_bridge
                           'gate_use_relative': _b('gate_use_relative'),
+                          'release_gate_mode': LaunchConfiguration('release_gate_mode'),
                           'coord_mode': LaunchConfiguration('coord_mode'),
+                          'm0_kg': _f('m0_kg'),
+                          'payload_mass_init': _f('payload_mass_init'),
+                          'online_mass_id': _b('online_mass_id'),
+                          'hover_throttle_empty': _f('hover_throttle_empty'),
+                          'adaptive_gap_enable': _b('adaptive_gap_enable'),
+                          'b_base_alt': _f('b_base_alt'),
+                          'aero_debias_enable': _b('aero_debias_enable'),
+                          'aero_calib_file': LaunchConfiguration('aero_calib_file'),
+                          'use_abs_sigma': _b('use_abs_sigma'),
+                          'sigma_tau_servo': _f('sigma_tau_servo'),
+                          'servo_delay_mean_s': _f('servo_delay_mean_s'),
+                          'comm_delay_max_s': _f('comm_delay_max_s'),
+                          'pre_release_level_window_s': _f('pre_release_level_window_s'),
+                          'weight_loss_ff_enable': _b('weight_loss_ff_enable'),
+                          'weight_loss_ff_s': _f('weight_loss_ff_s'),
+                          'escape_pitch_forward': _b('escape_pitch_forward'),
+                          'escape_speed_xy': _f('escape_speed_xy'),
+                          'escape_climb_vz': _f('escape_climb_vz'),
+                          'escape_duration_s': _f('escape_duration_s'),
                           'safety_kill_topic': '/safety/kill_a',
                           'safety_geofence_xy': _f('safety_geofence_xy'),
                           'safety_geofence_alt': _f('safety_geofence_alt'),
@@ -200,6 +282,23 @@ def _nodes(context):
                  'sigma_sensor': _f('sigma_sensor'),
                  'lever_a': _f('lever_a'), 'lever_b': _f('lever_b'),
                  'sigma_att_a': _f('sigma_att_a'), 'sigma_att_b': _f('sigma_att_b'),
+                 'keepout_mode': LaunchConfiguration('keepout_mode'),
+                 'ellipsoid_a': _f('ellipsoid_a'),
+                 'ellipsoid_c': _f('ellipsoid_c'),
+                 'ellipsoid_a_xy_max': _f('ellipsoid_a_xy_max'),
+                 'ellipsoid_a_z_max': _f('ellipsoid_a_z_max'),
+                 'room_fence_cbf': _b('room_fence_cbf'),
+                 'room_x_bounds': LaunchConfiguration('room_x_bounds'),
+                 'room_y_bounds': LaunchConfiguration('room_y_bounds'),
+                 'room_z_bounds': LaunchConfiguration('room_z_bounds'),
+                 'blind_ballistic_intercept': _b('blind_ballistic_intercept'),
+                 'payload_drag_quad': _f('payload_drag_quad'),
+                 'm0_kg': _f('m0_kg'),
+                 'm_hat_prior': _f('m_hat_prior'),
+                 'admittance_soft_catch': _b('admittance_soft_catch'),
+                 'release_fuse_margin_s': _f('release_fuse_margin_s'),
+                 'net_lever_arm_ned': LaunchConfiguration('net_lever_arm_ned'),
+                 'aero_calib_file': LaunchConfiguration('aero_calib_file'),
                  'contact_detect': _b('contact_detect'),
                  'contact_accel_thresh': _f('contact_accel_thresh'),
                  'contact_topic': LaunchConfiguration('contact_topic'),
@@ -212,6 +311,27 @@ def _nodes(context):
                  'auto_land': True, 'land_after_catch_s': _f('land_after_catch_s'),
              }])
 
+    def _make_bridge(bridge_role: str):
+        return Node(
+            package='payload_catch', executable='telemetry_bridge',
+            name=f'telemetry_bridge_{bridge_role}', output='screen',
+            parameters=[{
+                'role': bridge_role,
+                'transport': LaunchConfiguration('telemetry_transport'),
+                'serial_port': LaunchConfiguration('telemetry_serial_port'),
+                'serial_baud': _i('telemetry_serial_baud'),
+                'local_host': LaunchConfiguration('telemetry_local_host'),
+                'local_port': _i('telemetry_local_port'),
+                'peer_host': LaunchConfiguration('telemetry_peer_host'),
+                'peer_port': _i('telemetry_peer_port'),
+                'k_burst': _i('telemetry_k_burst'),
+                'burst_dt_s': _f('telemetry_burst_dt_s'),
+                'inject_delay_s': _f('telemetry_inject_delay_s'),
+                'inject_jitter_s': _f('telemetry_inject_jitter_s'),
+                'inject_drop_prob': _f('telemetry_inject_drop_prob'),
+            }],
+        )
+
     safety=Node(package='payload_catch',executable='safety_supervisor',output='screen',
                 parameters=[{'require_rc':True}])
     release=Node(package='payload_catch',executable='release_guard',output='screen',parameters=[{
@@ -219,8 +339,19 @@ def _nodes(context):
         'authority':ParameterValue(PythonExpression(["0 if '",LaunchConfiguration('coord_mode'),"' == 'handshake' else 1"]),value_type=int)}])
     servo=Node(package='payload_catch',executable='payload_servo',name='payload_servo',
         output='screen',parameters=[config_path,{'owner':0,'release_id':LaunchConfiguration('release_id')}])
-    if role=='both':return [safety, release, servo, relnav, a, b]
+    if role=='both':
+        if bridge_en:
+            return [safety, release, servo, _make_bridge('a'), _make_bridge('b'), a, b]
+        return [safety, release, servo, relnav, a, b]
     monitor=Node(package='payload_catch',executable='fleet_link',name='fleet_link_'+role,
         output='screen',parameters=[{'role':role,'fingerprint':fingerprint}])
     external=LaunchConfiguration('servo_external').perform(context)=='true'
-    return ([monitor,safety,release,a]+([] if external else [servo])) if role=='a' else [monitor,relnav,b]
+    if role=='a':
+        nodes = [monitor, safety, release, a] + ([] if external else [servo])
+        if bridge_en:
+            nodes.append(_make_bridge('a'))
+        return nodes
+    if bridge_en:
+        # 双链路物理隔离：B 机严禁拉起跨机 relnav_node，A 状态仅经 44 B 数传桥进入
+        return [monitor, _make_bridge('b'), b]
+    return [monitor, relnav, b]

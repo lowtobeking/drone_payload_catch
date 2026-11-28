@@ -1,0 +1,36 @@
+# 全局必选忽略条目（减少 AI 扫描与 Token 消耗）
+logs/
+log/
+build/
+__pycache__/
+node_modules/
+*.log
+
+# Python / 测试缓存
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+
+# ROS 2 / colcon 产物与实飞大数据（bag/大体积视频）
+install/
+*.bag
+*.db3
+*.mcap
+*.mp4
+*.avi
+
+# LaTeX 编译中间产物（保留 .tex / .md / .pdf 供 AI 读取与核验）
+docs/paper_draft/*.aux
+docs/paper_draft/*.fdb_latexmk
+docs/paper_draft/*.fls
+docs/paper_draft/*.out
+docs/paper_draft/*.synctex.gz
+docs/paper_draft/*.toc
+docs/paper_draft/tstex_modules/
+
+# 离线台架 mock 原始逐帧大 CSV（保留汇总 JSON 供读取）
+report/bench_mock/*.csv

@@ -330,7 +330,11 @@ class GroundGate:
             reasons.append("A vehicle status missing/stale")
         else:
             s = self.status[0]
-            if (s.system_id, s.component_id) != (1, 1):
+            expected_id = (
+                int(self.cfg.get("expected_system_id", 1)),
+                int(self.cfg.get("expected_component_id", 1)),
+            )
+            if (s.system_id, s.component_id) != expected_id:
                 reasons.append("wrong FC identity")
             if not self.flight_mode and s.arming_state != 1:
                 reasons.append("ground commissioning requires disarmed")

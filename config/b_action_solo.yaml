@@ -16,3 +16,6 @@ settle_timeout_s: 15.0
 depart_timeout_s: 20.0
 a_mocap_topic: /payload/mocap/a/odometry_preview
 b_mocap_topic: /payload/mocap/b/odometry_preview
+min_vertical_separation_m: 0.45
+keepout_xy_m: 0.80
+min_takeoff_height_m: 0.40

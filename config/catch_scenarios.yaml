@@ -330,6 +330,19 @@ scenarios:
     measurement: {pos_sigma: 0.05, latency_s: 0.10, dropout: 0.20}
     description: 高抛 + 含噪/延迟/丢包测量 + KF
 
+  # ── 论文基准工况（docs/PAPER_SPEC.md）：100–500g 短粗圆柱 + 锥底松弛软网 + 温和下潜 ──
+  M7_paper_cylinder_net:
+    layout: stack_drop
+    mode: stack_drop
+    stack: {a_dive: 1.6, a_brake: 3.8}
+    a_init: [0.0, 0.0, -3.25]           # A 机 3.25m（300g 自适应 Δz=1.45m）
+    b_standby: [0.0, 0.0, -1.80]        # B 机 1.80m（满载 500g 最低点 ≥ 0.81m 防触地）
+    payload: {mass: 0.30, drag_mode: quadratic, drag_k: 0.018}
+    capture:
+      funnel: {mouth_radius: 0.25, depth: 0.18, restitution: 0.12,
+               mount_height: 0.18, object_radius: 0.03}
+    description: 论文基准：同外观圆柱 + 180°机械爪 + 锥底松弛软网 + 椭球预测CBF + 44B数传
+
 # ── 判定阈值（离线报告用；后续 verdict 用）────────────────────────────────
 thresholds:
   capture_success: true      # 是否捕获成功

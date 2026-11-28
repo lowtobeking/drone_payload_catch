@@ -40,7 +40,7 @@ from .preflight_health import HealthAccumulator, MAX_AGE
 from .px4_iface import qos_in, qos_out, topic_for
 from .safety_runtime import SourceWatch, flight_reasons
 from .solo_validation import ACTIVE, read_receipt
-from .solo_validation_node import KINDS, OTHER_CONTROL, SoloNode, bus_qos
+from .solo_validation_node import KINDS, OTHER_CONTROL, SoloNode, bus_qos, test_isolation
 
 
 def _extract_mocap_deque(buf, now, max_age=0.2):
@@ -62,9 +62,13 @@ def _extract_mocap_deque(buf, now, max_age=0.2):
 class BHealth:
     """Observe B PX4 telemetry (/px4_1/fmu) plus converted planeB and planeA mocap poses."""
 
-    def __init__(self, node, *, b_mocap_topic, a_mocap_topic, source_time=None):
+    def __init__(self, node, *, b_mocap_topic, a_mocap_topic, source_time=None, defer_sim_delivery=False):
         self.source_time = source_time or time.time
         self.debug_node = node
+        self.pending_sim = None
+        if defer_sim_delivery:
+            test_isolation()
+            self.pending_sim = deque(maxlen=256)
         self.acc = HealthAccumulator()
         self.raw = {}
         self.watch = {k: SourceWatch(1.5 if k == "land" else MAX_AGE[k]) for k in KINDS}
@@ -102,19 +106,39 @@ class BHealth:
             return
         buf.append((time.monotonic(), pos, q))
 
-    def receive(self, key, msg):
+    def receive(self, key, msg, *, queued=False):
         wall, mono = self.source_time(), time.monotonic()
+        if (
+            not queued
+            and self.pending_sim is not None
+            and 0 < msg.timestamp / 1e6 - wall <= 0.1
+        ):
+            self.pending_sim.append((mono, key, msg))
+            return
         accepted = self.watch[key].accept(msg.timestamp / 1e6, (), wall, mono)
         if accepted:
             self.raw[key] = msg
             if key in self.acc.samples:
                 self.acc.record(key, msg, mono)
         elif not self.watch[key].valid and key in self.acc.samples:
+            if self.pending_sim is not None:
+                self.debug_node.get_logger().warning(
+                    f"SIM_B_SOURCE_REJECT {key} stamp={msg.timestamp/1e6:.6f} now={wall:.6f} queued={queued}"
+                )
             from types import SimpleNamespace
             self.acc.record(key, SimpleNamespace(timestamp=0), mono)
 
     def observe(self):
         wall, mono = self.source_time(), time.monotonic()
+        if self.pending_sim is not None:
+            waiting = list(self.pending_sim)
+            self.pending_sim.clear()
+            for at, key, msg in waiting:
+                if msg.timestamp / 1e6 <= wall or mono - at >= 0.1:
+                    self.receive(key, msg, queued=True)
+                else:
+                    self.pending_sim.append((at, key, msg))
+            wall, mono = self.source_time(), time.monotonic()
         fresh = {k: w.fresh(wall, mono) for k, w in self.watch.items()}
         status, land = self.raw.get("status"), self.raw.get("land")
         p, att, batt = self.raw.get("lpos"), self.raw.get("att"), self.raw.get("batt")
@@ -180,6 +204,7 @@ class BActionNode(SoloNode):
         trajectory_setpoint="b_action_mission",
     )
     node_prefix = "b_action_"
+    host_role = "b"
     start_confirm = "B_ONLY_CATCH_ACTION"
     log_prefix = "B_ACTION "
 
@@ -223,6 +248,7 @@ class BActionNode(SoloNode):
             b_mocap_topic=self.geometry.b_mocap_topic,
             a_mocap_topic=self.geometry.a_mocap_topic,
             source_time=self.source_time,
+            defer_sim_delivery=defer_sim_delivery,
         )
 
     def make_core(self, role):

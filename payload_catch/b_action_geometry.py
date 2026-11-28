@@ -23,6 +23,9 @@ class BActionGeometry:
     depart_timeout_s: float
     a_mocap_topic: str = "/payload/mocap/a/odometry_preview"
     b_mocap_topic: str = "/payload/mocap/b/odometry_preview"
+    min_vertical_separation_m: float = 0.45
+    keepout_xy_m: float = 0.80
+    min_takeoff_height_m: float = 0.40
 
     def meet_target_ned_m(self, a_ned_m):
         """Return B rendezvous point in shared local NED: same XY as A, 0.60 m lower."""
@@ -57,6 +60,9 @@ class BActionGeometry:
             self.approach_timeout_s,
             self.settle_timeout_s,
             self.depart_timeout_s,
+            self.min_vertical_separation_m,
+            self.keepout_xy_m,
+            self.min_takeoff_height_m,
         )
         if not all(type(x) in (int, float) and math.isfinite(x) for x in values):
             raise ValueError("B action geometry contains nonfinite values")
@@ -85,6 +91,12 @@ class BActionGeometry:
                             ("b_mocap_topic", self.b_mocap_topic)):
             if not isinstance(topic, str) or not topic.startswith("/"):
                 raise ValueError(f"{name} must be an absolute ROS topic")
+        if not (
+            0.25 <= self.min_vertical_separation_m <= self.vertical_offset_below_a_m
+            and 0.30 <= self.keepout_xy_m <= 2.0
+            and 0.20 <= self.min_takeoff_height_m <= 1.5
+        ):
+            raise ValueError("invalid B collision-avoidance margins")
         return self
 
 

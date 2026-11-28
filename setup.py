@@ -33,6 +33,7 @@ setup(
             'a_action_solo = payload_catch.a_action_node:main',
             'b_action_solo = payload_catch.b_action_node:main',
             'fleet_link = payload_catch.fleet_link:main',
+            'telemetry_bridge = payload_catch.telemetry_bridge_node:main',
             'a_node       = payload_catch.a_node:main',
             'b_node       = payload_catch.b_node:main',
             'payload_node = payload_catch.payload_node:main',

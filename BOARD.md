@@ -1,0 +1,52 @@
+# 项目施工进度看板（BOARD.md）
+
+> **权威论文总纲**：[`docs/PAPER_SPEC.md`](docs/PAPER_SPEC.md)（一切算法公式、通信协议、硬件约束与实验基线的唯一真值源）
+> **硬性开发铁律**：[`AGENTS.md`](AGENTS.md)
+> **使用规则**：每次新对话开工前先读本文件确认当前阶段；每次完成里程碑、改完代码或测出新硬件参数后，必须同步更新本文件。
+
+---
+
+## 1. 当前总进度
+
+* **当前阶段**：**Phase 1 准备中（单机与双链路基建 + 机械爪/锥底软网台架标定）**
+* **核心发表目标（务实期刊优先）**：先完成 **Phase 3 达标线**（$100\text{--}300\text{ g}$ 同外观圆柱实飞 + 现有 PX4 内环 + 锥底软网自定心 + 44 B 数传原生延迟 + C1–C5 全消融与 3 组外部基线），即可正式投稿 AST / CEP / JINT / Mechatronics / 国内顶刊（或 RA-L）；Phase 4（$500\text{ g}$ + 双向 DShot INDI）作为后续选做冲顶项，不阻塞主刊投稿。
+
+---
+
+## 2. 硬件与物理标定真值表（实测后持续填入）
+
+| 标定项 | 论文目标 / 推荐范围 | 当前实测值 | 状态 |
+| :--- | :--- | :--- | :---: |
+| **A 机释放机构（180° 位置舵机机械爪）** | $\bar{\tau}_{\text{servo}} < 0.10\text{ s}$，无单边刮蹭 + 微动开关硬中断 | 待换装并实测（旧为 360° 连续舵机 1.5 s） | ⏳ |
+| **B 机接收机构（顶部支架 + 锥底软网）** | 开口 $30\text{--}50\text{ cm}$，下垂 $10\text{--}18\text{ cm}$，满载距桨 $\ge 5\text{ cm}$ | 待制作与满载净空实测 | ⏳ |
+| **同外观变配重短粗圆柱载荷** | 直径 $\approx 6\text{ cm}$，高 $6\text{--}8\text{ cm}$，$100/200/300\text{ g}$（可选 $400/500\text{ g}$） | 待制作与称重 | ⏳ |
+| **B 机网口杆臂 $\mathbf{r}_{\text{net}}$** | 动捕刚体原点 $\to$ 网口中心精确三维偏置 | 占位 `-0.16 m`（待实测更新） | ⏳ |
+| **Wi-Fi 动捕单播隔离 + Chrony 对时** | 仅私有自定位，帧率抖动 $<2\text{ Hz}$，$|\Delta t_{\text{clk}}| < 1\text{ ms}$ | A/B 单机已通，待核验双机并发与 Chrony | 🟡 |
+| **44 B 点对点数传原生延迟 $d_{\max}$** | $115200\text{ bps}$，$15\text{--}20\text{ Hz}$，静置丢包 $<2\%$ | 待测直方图与 99% 分位上界 | ⏳ |
+| **下洗流均值 $\boldsymbol{\mu}_{\text{aero}}$ 与方差 $\sigma_{\text{aero}}$** | $100/200/300\text{ g} \times v_A$ 动捕实测标定表 | 待 Phase 2 采集 | ⏳ |
+
+---
+
+## 3. 代码增量改造状态（对应 `docs/PAPER_SPEC.md` 第 6 节）
+
+* [x] `payload_catch/keepout.py`：已升级为**速度前向预测 + 分轴各向异性椭球延迟鲁棒 CBF**（$\mathbf{P}=\operatorname{diag}(1/a^2,1/a^2,1/c^2)$、二阶界 $\rho_E$、$\Delta_h=2\rho_E+\rho_E^2$、分轴 $\Delta_{\dot{h}}$、室内 6 平面围栏）及单元测试。
+* [x] `payload_catch/coord_cert.py`：已接入下洗流均值-方差正交分解表 `AeroCalibrationTable`、两层物理 $\sigma_m(\hat{m}_p, v_A)$ 与 `use_abs_sigma` 消融开关。
+* [x] `payload_catch/mass_estimator.py`（新增）：已实现带遗忘因子 RLS 在线质量辨识、自适应垂向间距 $\Delta z(\hat{m}_p)$、双向推力前馈与变导纳参数映射。
+* [x] `payload_catch/telemetry_codec.py` & `payload_catch/telemetry_bridge_node.py`（新增并在 `setup.py` 注册）：已实现 44 B 定长二进制协议（`struct` + CRC16）、A↔B 全双工桥接（含 `MSG_B_STATUS` / `MSG_B_EVENT` 回传 `/drone_b/ready`、`/formation/*`、`/payload/caught`）、事件帧 `K=5` 连发冗余、`seq_id` 幂等去重、CRC 滑动寻帧（伪帧头 `0xAA55` 不丢真帧）、ROS 时钟对齐及软件 FIFO 延迟/丢包注入器。
+* [x] `payload_catch/a_node.py`：已接入 RLS 在线质量估计 $\hat{m}_p$、下洗流均值消偏意图广播（支持 `aero_calib_file` 加载实测标定表）、两层物理证书闸、释放前 $0.2\text{ s}$ 平飞窗口、脱扣 $-\hat{m}_p g$ 失重前馈、前倾加速拉升脱离及自适应高度 $z_{A0}(\hat{m}_p)$。
+* [x] `payload_catch/b_node.py` + `config/catch_scenarios.yaml`：已接入 `ellipsoid_cbf` + 6 平面室内围栏、无动捕载荷纯弹道+均值消偏拦截（`blind_ballistic_intercept` + `aero_calib_file`）、`RELEASED` 超时熔断、先验质量整定温和下潜与触网导纳前馈，并新增 `M7_paper_cylinder_net` 场景。
+* [x] `launch/catch_real_launch.py` & `tools/test_telemetry_bridge_and_launch.py`（S5 软件侧提前对齐）：已接入 `paper_mode:=true` 双链路物理隔离启动（自动拉起 `telemetry_bridge`、B 机禁用跨机 `relnav_node`、透传 `ellipsoid_cbf` / `blind_ballistic_intercept` / `a_dive=1.6` / `aero_calib_file`），同时 100% 兼容既有 `check_fleet_launch.py` 与 `check_servo_launch.py` 安全门禁；全仓离线自检 **52/52 PASS**。
+* [x] `tools/sim_baselines/run_paper_comparison.py` & `tools/sim_baselines/generate_paper_sim_assets.py` & `tools/test_paper_algorithms.py`（新增）：已补齐 3 组外部对比基线、全维度蒙特卡洛扫参、4 组期刊级论文图表（`report/paper_figures/fig_sim_*.{png,pdf}`）与汇总表（`report/paper_sim_tables.md`）。
+* [x] `launch/catch_stack_launch.py` & `run_m6_sitl.sh`：已接入 `MODE=paper` 论文全特性预设（椭球预测 CBF、纯弹道盲接、自适应间距与温和下潜，全仓 50/50 离线自检通过）；注：本机 PX4 SITL 冒烟阶段 EKF 与 Gazebo 正常就绪，起飞门禁如实拦截 `heading_good_for_control` 与 `18570/18571` MAVLink 参数读取端口，待排查本机 SITL 参数端口配置。
+* [x] `docs/paper_draft/manuscript_cn.md` & `docs/paper_draft/manuscript_ieee.tex/pdf`（已精修并重编 11 页出版级 PDF）：已完成中英文完整期刊投稿初稿（含 T1–T4 完整数学证明、21 篇真实参考文献、实跑仿真主表与 5 组出版级矢量图含新增系统架构总图 `fig_system_architecture.{png,pdf}` + 4 组独立跨双栏仿真图 `Fig. 2–5`）；已补强 $100\text{ g}$ 轻载下洗流消偏定量对比与相对撞击速度/满载净空口径，消除图表漂移与孤儿尾页，实现 **`0 Errors / 0 Warnings / 0 Overfull / 0 Undef`**，仅留实飞数据与作者信息占位框待 Phase 1–3 实测回填。
+* [x] `tools/bench_servo_latency.py` & `tools/bench_telemetry_radio.py` & `tools/fit_aero_table.py` & `tools/test_bench_calibration.py`（新增，S2 完成）：已就绪论文实验一地面台架自动化标定与 Fig. 3 矢量出图工具链，同时在 `coord_cert.AeroCalibrationTable` 补齐 JSON/YAML `from_file`/`save` 序列化接口；三脚本 `--mock` 预览产出归档于 `report/bench_mock/`，全仓离线自检 **51/51 PASS**。
+* [ ] `config/payload_servo.yaml` & `config/mocap_{a,b}.solo_flight.yaml`：待 180° 位置舵机机械爪与锥底软网实机装机后，回填实测舵机延迟 $\bar{\tau}_{\text{servo}}$、`sensor` 微动开关配置及网口杆臂 $\mathbf{r}_{\text{net}}$。
+* [ ] *(Phase 4 可选)* `indi_attitude_ctrl`：双向 DShot + 1 kHz INDI 姿态内环（专攻 $500\text{ g}$ 极端偏心）。
+
+---
+
+## 4. 近期下一步（Next Actions）
+
+1. **硬件装机与地面台架标定（Phase 1，直接产出实飞 Fig. 3）**：完成 180° 位置舵机机械爪 + 微动开关装机测延迟、锥底松弛软网支架满载桨叶净空复核（$\ge 5\text{ cm}$）、网口杆臂 $\mathbf{r}_{\text{net}}$ 测量与 USB-TTL 44 B 数传原生延迟测试。
+2. **单机到双机实飞刷数据（Phase 2–3）**：完成单机 B 接载与单机 A 辨识/脱离标定后，在 $100\text{--}300\text{ g}$ 同外观圆柱段跑齐全部实飞消融、外部基线与盲测，直接回填进 `docs/paper_draft/` 占位框即可投稿。
+3. **（可选）修复本机 SITL 参数端口**：排查本机 `18570/18571` MAVLink 参数端口与 `heading_good_for_control` 后，可一键跑通 `MODE=paper bash run_m6_sitl.sh 65` 完整 Gazebo 飞行动画。

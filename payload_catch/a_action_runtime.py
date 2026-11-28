@@ -77,6 +77,8 @@ class ActionFlight:
         self.last_phase = "WAIT"
         self.stop_latched = False
         self.action_pending = False
+        self.b_ready_for_pwm = False
+        self.b_departed = False
 
     def velocity(self, now, phase, origin, position, velocity):
         if self.stop_latched:
@@ -89,7 +91,10 @@ class ActionFlight:
             return None, False
         if self.core.origin is None:
             self.core.start(origin)
-        command, action = self.core.tick(now, position, velocity, flight_healthy=True)
+        command, action = self.core.tick(
+            now, position, velocity, flight_healthy=True,
+            b_ready_for_pwm=self.b_ready_for_pwm, b_departed=self.b_departed,
+        )
         self.last_phase = self.core.phase
         if action == "land":
             self.stop_latched = True

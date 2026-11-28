@@ -82,11 +82,37 @@ class ActionNode(SoloNode):
     start_confirm = "A_ONLY_EMPTY_ACTION"
     log_prefix = "A_ACTION "
 
+    def receive_b_task(self, msg):
+        try:
+            data = json.loads(msg.data)
+        except (ValueError, TypeError):
+            return
+        if (not isinstance(data, dict)
+                or data.get("scope") != "b_action_solo_v1"
+                or type(data.get("stamp")) not in (int, float)
+                or not 0 <= self.wall_time() - data["stamp"] <= 1.0):
+            return
+        self.b_task = (time.monotonic(), data)
+
+    def b_task_status(self, now):
+        if self.b_task is None or now - self.b_task[0] > 1.0:
+            return False, False
+        data = self.b_task[1]
+        b_phase = data.get("phase")
+        b_healthy = data.get("healthy") is True
+        return (
+            b_healthy and b_phase == "ALIGN_SETTLE",
+            b_phase in ("DEPART_TRANSLATE", "DEPART_SETTLE", "LAND_REQUESTED"),
+        )
+
     def configure_extra(self, param):
         self.declare_parameter("action_config", "")
         self.geometry_path = self.get_parameter("action_config").value
         self.geometry = load_action_geometry(self.geometry_path)
         self.geometry_digest = action_digest(self.geometry_path)
+        self.b_task = None
+        if self.role == "mission" and self.geometry.wait_for_b:
+            self.create_subscription(String, "/b_action/task", self.receive_b_task, bus_qos())
         if (self.cfg.height_m != self.geometry.height_above_takeoff_m
                 or self.cfg.xy_speed < self.geometry.max_horizontal_speed_m_s
                 or self.cfg.climb_speed < self.geometry.max_vertical_speed_m_s
@@ -159,7 +185,8 @@ class ActionNode(SoloNode):
 
     def send_setpoint(self, velocity, yaw):
         phase = self.core.last_phase
-        if phase not in ("PRESTREAM", "TAKEOFF", "SETTLE", "PWM_ACTION",
+        if phase not in ("PRESTREAM", "TAKEOFF", "SETTLE", "WAIT_B_ALIGN",
+                         "PWM_ACTION", "WAIT_B_DEPART",
                          "RETURN_TRANSLATE", "RETURN_SETTLE"):
             return super().send_setpoint(velocity, yaw)
         anchor = self.peer.get("px4_origin")
@@ -174,7 +201,7 @@ class ActionNode(SoloNode):
         mode.timestamp, mode.position, mode.velocity = stamp, True, True
         target = TrajectorySetpoint()
         target.timestamp = stamp
-        if phase in ("SETTLE", "PWM_ACTION"):
+        if phase in ("SETTLE", "WAIT_B_ALIGN", "PWM_ACTION", "WAIT_B_DEPART"):
             target.position = [float(value) for value in self.geometry.target_ned_m(anchor)]
             target.velocity = [0., 0., 0.]
         elif phase == "RETURN_SETTLE":
@@ -281,6 +308,8 @@ class ActionNode(SoloNode):
               and self.core.core.phase == "PWM_ACTION"
               and self.core.action_pending):
             self.core.completed(True, now)
+        if self.role == "mission":
+            self.core.b_ready_for_pwm, self.core.b_departed = self.b_task_status(now)
         super().tick()
         if self.trace is not None:
             _, telemetry = self.health.observe()

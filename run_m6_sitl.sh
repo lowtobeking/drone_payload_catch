@@ -7,29 +7,44 @@ RUN_S="${1:-70}"
 B_OFFSET="${B_OFFSET:-5.0,0.0,0.0}"         # B 的 PX4 原点在世界 NED（= 地面 5m 间距）
 B_POSE_ENU="${B_POSE_ENU:-0,5.0,0,0,0,0}"   # B 的 Gazebo 出生 ENU（y=5 → NED north=5）
 
+# 研究特性预设：
+#   MODE=baseline（默认）：旧基准，完全保持原有行为
+#   MODE=full：握手 + 证书闸 + 旧球形 CBF + intent + 0.05s 延迟收紧
+#   MODE=paper：论文完整框架（C1–C5，椭球预测 CBF + 均值消偏 + 质量自适应 + 温和下潜 + 盲接 + 围栏 CBF）
+MODE="${MODE:-baseline}"
+
 # 编队同速投放（M6-moving）：FORMATION_VEL 非零即启用
 FORMATION_VEL="${FORMATION_VEL:-0.0,0.0,0.0}"
 if [ "$FORMATION_VEL" = "0.0,0.0,0.0" ] || [ "$FORMATION_VEL" = "0,0,0" ]; then
   ATTACH=false
   PAYLOAD_MODEL="$HOME/drone_payload_catch/models/payload/model.sdf"
   RELEASE_Z="${RELEASE_Z:-0.15}"
-  A_HOVER="${A_HOVER:-0.0,0.0,-4.5}"
-  B_STANDBY="${B_STANDBY:-0.0,0.0,-3.5}"
+  _DEF_A_HOVER="0.0,0.0,-4.5"
+  _DEF_B_STANDBY="0.0,0.0,-3.5"
 else
   ATTACH=true
   PAYLOAD_MODEL="$HOME/drone_payload_catch/models/payload_attached/model.sdf"
   RELEASE_Z="${RELEASE_Z:-0.45}"
-  A_HOVER="${A_HOVER:-0.0,0.0,-5.0}"
-  B_STANDBY="${B_STANDBY:-0.0,0.0,-3.3}"
+  _DEF_A_HOVER="0.0,0.0,-5.0"
+  _DEF_B_STANDBY="0.0,0.0,-3.3"
 fi
+if [ "$MODE" = "paper" ]; then
+  A_ALT="${A_ALT:-3.25}"
+  B_ALT="${B_ALT:-1.80}"
+  _DEF_A_HOVER="0.0,0.0,-$A_ALT"
+  _DEF_B_STANDBY="0.0,0.0,-$B_ALT"
+fi
+A_HOVER="${A_HOVER:-$_DEF_A_HOVER}"
+B_STANDBY="${B_STANDBY:-$_DEF_B_STANDBY}"
 RELEASE_OFFSET="0.0,0.0,$RELEASE_Z"                # 载荷相对 A 的释放偏移（NED，向下）
 LAUNCH_EXTRA="${LAUNCH_EXTRA:-}"                    # 额外 launch 参数（供扫描/试验覆盖）
 
-# 研究特性预设：MODE=full 开启 握手+证书闸+CBF+intent+延迟鲁棒 CBF（默认 baseline 不变）
-MODE="${MODE:-baseline}"
 if [ "$MODE" = "full" ]; then
   COORD=handshake
   LAUNCH_EXTRA="release_gate_mode:=certificate keepout_mode:=cbf use_intent:=true keepout_delay_s:=0.05 $LAUNCH_EXTRA"
+elif [ "$MODE" = "paper" ]; then
+  COORD=handshake
+  LAUNCH_EXTRA="release_gate_mode:=certificate use_intent:=true keepout_mode:=ellipsoid_cbf keepout_delay_s:=0.20 blind_ballistic_intercept:=true adaptive_gap_enable:=true aero_debias_enable:=true admittance_soft_catch:=true room_fence_cbf:=true a_dive:=1.6 a_brake:=3.8 b_base_alt:=$B_ALT comm_delay_max_s:=0.20 $LAUNCH_EXTRA"
 fi
 
 # 协同释放握手：COORD=handshake 时 B 报就绪、A 作释放权威并 ack。

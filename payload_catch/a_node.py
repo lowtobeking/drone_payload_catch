@@ -15,7 +15,9 @@ from std_msgs.msg import Bool, Float64, Float64MultiArray, String
 
 from .px4_iface import Px4Drone
 from .stack_drop import _horiz_drift
-from .coord_cert import cert_threshold
+from .coord_cert import AeroCalibrationTable, cert_threshold, cert_threshold_physical
+from .mass_estimator import RLSMassEstimator, adaptive_vertical_gap, weight_loss_ff_accel_ned
+from .telemetry_codec import required_release_lead
 
 
 class ANode(Px4Drone):
@@ -61,6 +63,26 @@ class ANode(Px4Drone):
         # ── 安全层：释放后 A 定向清场（离开 B 的空域）──
         self.declare_parameter('clear_offset', [2.0, 0.0, 0.0])  # NED 水平清场偏移（从悬停点）
         self.declare_parameter('clear_enable', True)
+        # ── 论文升级（docs/PAPER_SPEC.md §3.1–3.4）：质量辨识、均值消偏、失重前馈与前倾脱离 ──
+        self.declare_parameter('m0_kg', 2.0)
+        self.declare_parameter('payload_mass_init', 0.20)
+        self.declare_parameter('online_mass_id', True)
+        self.declare_parameter('hover_throttle_empty', 0.45)
+        self.declare_parameter('adaptive_gap_enable', False)
+        self.declare_parameter('b_base_alt', 1.80)
+        self.declare_parameter('aero_debias_enable', True)
+        self.declare_parameter('aero_calib_file', '')
+        self.declare_parameter('use_abs_sigma', False)
+        self.declare_parameter('sigma_tau_servo', 0.02)
+        self.declare_parameter('servo_delay_mean_s', 0.06)
+        self.declare_parameter('comm_delay_max_s', 0.20)
+        self.declare_parameter('pre_release_level_window_s', 0.20)
+        self.declare_parameter('weight_loss_ff_enable', True)
+        self.declare_parameter('weight_loss_ff_s', 0.35)
+        self.declare_parameter('escape_pitch_forward', True)
+        self.declare_parameter('escape_speed_xy', 1.4)
+        self.declare_parameter('escape_climb_vz', 0.8)
+        self.declare_parameter('escape_duration_s', 1.5)
         self.hover = np.asarray(self.get_parameter('hover_world').value, float).reshape(3)
         self.publish_state = bool(self.get_parameter('publish_state').value)
         self.auto_land = bool(self.get_parameter('auto_land').value)
@@ -110,6 +132,34 @@ class ANode(Px4Drone):
         self.clear_offset = np.asarray(self.get_parameter('clear_offset').value,
                                        float).reshape(3)
         self.clear_enable = bool(self.get_parameter('clear_enable').value)
+        self.m0_kg = float(self.get_parameter('m0_kg').value)
+        self.online_mass_id = bool(self.get_parameter('online_mass_id').value)
+        self.hover_throttle_empty = float(self.get_parameter('hover_throttle_empty').value)
+        self.adaptive_gap_enable = bool(self.get_parameter('adaptive_gap_enable').value)
+        self.b_base_alt = float(self.get_parameter('b_base_alt').value)
+        self.aero_debias_enable = bool(self.get_parameter('aero_debias_enable').value)
+        self.use_abs_sigma = bool(self.get_parameter('use_abs_sigma').value)
+        self.sigma_tau_servo = float(self.get_parameter('sigma_tau_servo').value)
+        self.servo_delay_mean_s = float(self.get_parameter('servo_delay_mean_s').value)
+        self.comm_delay_max_s = float(self.get_parameter('comm_delay_max_s').value)
+        self.pre_release_level_window_s = float(self.get_parameter('pre_release_level_window_s').value)
+        self.weight_loss_ff_enable = bool(self.get_parameter('weight_loss_ff_enable').value)
+        self.weight_loss_ff_s = float(self.get_parameter('weight_loss_ff_s').value)
+        self.escape_pitch_forward = bool(self.get_parameter('escape_pitch_forward').value)
+        self.escape_speed_xy = float(self.get_parameter('escape_speed_xy').value)
+        self.escape_climb_vz = float(self.get_parameter('escape_climb_vz').value)
+        self.escape_duration_s = float(self.get_parameter('escape_duration_s').value)
+        aero_calib_file = str(self.get_parameter('aero_calib_file').value).strip()
+        if aero_calib_file:
+            self._aero_table = AeroCalibrationTable.from_file(aero_calib_file)
+            self.get_logger().info(f'A: 已加载实测下洗流标定表 {aero_calib_file}')
+        else:
+            self._aero_table = AeroCalibrationTable()
+        self._mass_est = RLSMassEstimator(
+            m0_kg=self.m0_kg,
+            init_m_hat=float(self.get_parameter('payload_mass_init').value),
+        )
+        self._released_event_t = None
         self._payload_released = False
         self._release_unconfirmed = False
         self.declare_parameter('release_confirmation_mode','sensor')
@@ -186,8 +236,11 @@ class ANode(Px4Drone):
                 and not getattr(self,'_release_unconfirmed',False)):return
         if msg.data and not self._payload_released:
             self._payload_released = True
+            self._released_event_t = self.get_clock().now().nanoseconds * 1e-9
+            m_hat = self._mass_est.m_hat if hasattr(self, '_mass_est') else 0.20
             evidence='定时开锁动作完成，物块脱离未确认' if getattr(self,'_release_unconfirmed',False) else '传感器报告脱离'
-            self.get_logger().warn('A: '+evidence+' → 开始定向清场（离开 B 空域）')
+            self.get_logger().warn(
+                f'A: {evidence} (m̂={m_hat:.3f}kg) → 触发失重前馈与前倾拉升脱离')
 
     def _on_abort(self, msg):
         """编队释放超时中止：A 停止巡航，保留载荷并进入降落流程。"""
@@ -242,13 +295,18 @@ class ANode(Px4Drone):
             ix, iy = float(ref_xy[0]), float(ref_xy[1])
         else:
             ix, iy = float(self.hover[0]), float(self.hover[1])
-        # 预测落点 = 目标点 + 风漂移（载荷从 A 释放、历时 fall_t）
+        # 预测落点 = 目标点 + 风漂移 + 下洗流确定性均值消偏 μ_aero(m_hat, v_A)
+        m_hat = self._mass_est.m_hat if hasattr(self, '_mass_est') else 0.20
+        v_xy_ref = self.formation_vel[:2] if in_formation else getattr(self, 'vel', np.zeros(3))[:2]
         dx = _horiz_drift(float(self.wind_est[0]), 'linear', self.payload_drag_k, self.payload_fall_t)
         dy = _horiz_drift(float(self.wind_est[1]), 'linear', self.payload_drag_k, self.payload_fall_t)
+        aero_en = bool(getattr(self, 'aero_debias_enable', False)) and hasattr(self, '_aero_table')
+        mu_aero = self._aero_table.mean_drift_xy(m_hat, v_xy_ref) if aero_en else np.zeros(2)
         m = Float64MultiArray()
         m.data = [now, ix, iy, float(-self.hover[2]),
                   float(self.formation_vel[0]), float(self.formation_vel[1]),
-                  ix + dx, iy + dy]
+                  ix + dx + float(mu_aero[0]), iy + dy + float(mu_aero[1]),
+                  float(m_hat)]
         self.pub_intent.publish(m)
         if self.coord_mode != 'handshake':
             return
@@ -276,17 +334,32 @@ class ANode(Px4Drone):
         else:
             sigma = self.release_sigma
             if self.release_gate_mode == 'certificate':
-                # 证书闸：用**相对** σ_m，阈值 T(ε) 由精确 Rice 证书给
+                # 证书闸（论文 §3.1）：两层物理 σ_m(m_hat, v_A) + 精确 Rice 阈值 T(ε)
                 s_rel = (self._b_sigma_rel if self._b_sigma_rel is not None
                          else (self._b_sigma if self._b_sigma is not None else self.release_sigma))
-                sigma_m = float(np.sqrt(s_rel ** 2 + self.cert_sigma_track ** 2))
-                T = cert_threshold('exact', self.cert_eps, self.funnel_eff_radius,
-                                   self.min_release_margin, sigma_m)
+                v_a_spd = float(np.linalg.norm(v_xy_ref))
+                if aero_en:
+                    T, sigma_m = cert_threshold_physical(
+                        eps=self.cert_eps,
+                        r_eff=self.funnel_eff_radius,
+                        margin=self.min_release_margin,
+                        mass_kg=m_hat,
+                        v_a=v_a_spd,
+                        sigma_rel_eff=s_rel,
+                        sigma_tau_servo=float(getattr(self, 'sigma_tau_servo', 0.02)),
+                        aero_table=self._aero_table,
+                        mode='exact',
+                        use_abs_sigma=bool(getattr(self, 'use_abs_sigma', False)),
+                    )
+                else:
+                    sigma_m = float(np.sqrt(s_rel ** 2 + self.cert_sigma_track ** 2))
+                    T = cert_threshold('exact', self.cert_eps, self.funnel_eff_radius,
+                                       self.min_release_margin, sigma_m)
                 rel_est = float(self._ready[1]) + drift_mag
                 if rel_est > T:
                     gate_ok = False
                     reason = (f'证书闸 rel={rel_est:.3f} > T={T:.3f} '
-                              f'(σ_m={sigma_m:.3f}, ε={self.cert_eps})')
+                              f'(σ_m={sigma_m:.3f}, m̂={m_hat:.2f}kg, ε={self.cert_eps})')
                     if not self._margin_warned:
                         self._margin_warned = True
                         self.get_logger().warn(f'A: {reason}，暂不释放')
@@ -371,11 +444,21 @@ class ANode(Px4Drone):
 
     def control(self):
         now = self.get_clock().now().nanoseconds * 1e-9
+        # 进场在线质量辨识 + 质量自适应垂向高度（仅在未脱扣前更新）
+        if self.online_mass_id and not self._payload_released and self._pos_ok:
+            est_az = float(getattr(self, 'acc', np.zeros(3))[2]) if hasattr(self, 'acc') else 0.0
+            roll = float(getattr(self, 'roll', 0.0))
+            pitch = float(getattr(self, 'pitch', 0.0))
+            thrust_n = (self.m0_kg + self._mass_est.m_hat) * (9.81 - est_az)
+            self._mass_est.update(thrust_n, est_az, roll_rad=roll, pitch_rad=pitch)
+        if self.adaptive_gap_enable and not self._payload_released:
+            gap_z = adaptive_vertical_gap(self._mass_est.m_hat)
+            self.hover[2] = -(self.b_base_alt + gap_z)
         self._coord_tick(now)
         if self._tick_count % int(self.hz) == 0:
             self.get_logger().info(
                 f'A safe={self._safety_state} pos_w={self.pos_world.round(2)} '
-                f'vel={self.vel.round(2)} released={self._released}')
+                f'vel={self.vel.round(2)} m_hat={self._mass_est.m_hat:.3f}kg released={self._released}')
         # 捕获后：先飞到自己的着陆点（保持高度），到位后再落地
         if self.auto_land and (self._caught or self._aborted) and not self._landing:
             if now - self._caught_t >= self.land_after_catch_s:
@@ -395,14 +478,46 @@ class ANode(Px4Drone):
             if self.publish_state:
                 self._pub_state()
             return
+        # 脱扣瞬间：失重前馈抑制 (-m_hat*g) + 前倾加速拉升气动解耦脱离（严禁抬头急刹）
+        if self._payload_released and self.escape_pitch_forward and self._released_event_t is not None:
+            dt_rel = now - self._released_event_t
+            if 0.0 <= dt_rel <= self.escape_duration_s:
+                if self._formation and float(np.linalg.norm(self.formation_vel[:2])) > 1e-3:
+                    fwd = self.formation_vel[:2] / float(np.linalg.norm(self.formation_vel[:2]))
+                elif float(np.linalg.norm(self.clear_offset[:2])) > 1e-3:
+                    fwd = self.clear_offset[:2] / float(np.linalg.norm(self.clear_offset[:2]))
+                else:
+                    fwd = np.array([1.0, 0.0])
+                v_esc = np.array([
+                    float(fwd[0]) * self.escape_speed_xy,
+                    float(fwd[1]) * self.escape_speed_xy,
+                    -abs(self.escape_climb_vz),   # NED: -z 为向上拉升
+                ])
+                acc_ff = (weight_loss_ff_accel_ned(self._mass_est.m_hat, self.m0_kg)
+                          if (self.weight_loss_ff_enable and dt_rel <= self.weight_loss_ff_s)
+                          else None)
+                self.publish_velocity(v_esc, yaw=self.yaw, acc_ff=acc_ff)
+                if self.publish_state:
+                    self._pub_state()
+                return
         # 编队同速巡航：沿 formation_vel 方向直线飞行（位置参考 + 速度前馈）
         if self._formation and self._form_t0 is not None:
-            t = now - self._form_t0
-            ref_xy = self._form_p0 + self.formation_vel[:2] * t
-            v = self.hover_velocity(ref_xy, -self.hover[2], kp_xy=1.2,
-                                    max_speed=1.5 * max(1.0, float(np.linalg.norm(self.formation_vel[:2])) * 2.0),
-                                    kp_z=1.2, max_climb=1.0)
-            v[:2] += self.formation_vel[:2]
+            # 脱扣前 0.2s 平飞无摆窗口：施加近零水平加速度，消除圆柱摆动与机械爪刮蹭
+            in_level_win = (
+                self._released and not self._payload_released
+                and self._released_at is not None
+                and 0.0 <= (self._released_at - now) <= self.pre_release_level_window_s
+            )
+            if in_level_win:
+                v = np.array([float(self.formation_vel[0]), float(self.formation_vel[1]),
+                              float(np.clip(-1.2 * (-self.hover[2] - (-self.pos_world[2])), -0.8, 0.8))])
+            else:
+                t = now - self._form_t0
+                ref_xy = self._form_p0 + self.formation_vel[:2] * t
+                v = self.hover_velocity(ref_xy, -self.hover[2], kp_xy=1.2,
+                                        max_speed=1.5 * max(1.0, float(np.linalg.norm(self.formation_vel[:2])) * 2.0),
+                                        kp_z=1.2, max_climb=1.0)
+                v[:2] += self.formation_vel[:2]
             self.publish_velocity(v, yaw=self.yaw)
             if self.publish_state:
                 self._pub_state()
@@ -426,7 +541,8 @@ class ANode(Px4Drone):
         m = Float64MultiArray()
         m.data = [float(self._last_pos_t),
                   float(pw[0]), float(pw[1]), float(pw[2]),
-                  float(self.vel[0]), float(self.vel[1]), float(self.vel[2])]
+                  float(self.vel[0]), float(self.vel[1]), float(self.vel[2]),
+                  float(self._mass_est.m_hat)]
         self.pub_state.publish(m)
 
 

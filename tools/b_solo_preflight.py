@@ -178,8 +178,25 @@ def main():
 
         identity = local_identity()
         errors += cfg.site_errors(identity)
-        errors += check_runtime(ROOT, args.host_profile)
-        parameters = live_b_parameters(args.mavlink)
+        errors += check_runtime(ROOT, args.host_profile, role="b")
+        if args.mavlink == "passive:eno1":
+            import os
+            import subprocess
+            env = dict(os.environ, PYTHONPATH=str(ROOT) + ":" + os.environ.get("PYTHONPATH", ""))
+            proc = subprocess.run(
+                [
+                    "sudo", "-n", "/usr/bin/env",
+                    "PYTHONPATH=" + env["PYTHONPATH"],
+                    "/usr/bin/python3", str(ROOT / "tools/b_solo_parameters_passive.py"),
+                ],
+                capture_output=True, text=True, timeout=60,
+                encoding="utf-8", errors="replace", shell=False,
+            )
+            if proc.returncode:
+                raise RuntimeError("passive B parameter read failed: " + proc.stderr.strip())
+            parameters = json.loads(proc.stdout)
+        else:
+            parameters = live_b_parameters(args.mavlink)
         rows = b_parameter_issues(parameters, cfg)
         errors += [r["name"] + ": " + r["detail"] for r in rows if r["level"] == "fail"]
 

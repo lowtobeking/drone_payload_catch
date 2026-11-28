@@ -22,7 +22,10 @@ from .stack_drop import plan_stack_intercept, plan_stack_drop, _stack_ref, _adap
 from .contact_detect import ContactDetector
 from .uncertainty import relative_sigma
 from .safety_logic import peer_loss_action
-from .keepout import cbf_bound, hard_floor, project_cbf
+from .keepout import cbf_bound, hard_floor, project_cbf, project_ellipsoid_cbf, project_room_fence_cbf
+from .coord_cert import AeroCalibrationTable
+from .mass_estimator import admittance_profile, compute_admittance_vz
+from .payload_model import PayloadModel, PayloadParams
 from .safety_runtime import SourceWatch
 
 
@@ -254,6 +257,46 @@ class BNode(Px4Drone):
         self._hardware_ready=False;self._hardware_ready_t=None
         self.declare_parameter('require_hardware_status',False)
         self.require_hardware_status=bool(self.get_parameter('require_hardware_status').value)
+        # ── 论文升级（docs/PAPER_SPEC.md §3.2–3.5）：椭球预测 CBF、纯弹道盲接与质量整定软接 ──
+        self.declare_parameter('ellipsoid_a', 0.70)
+        self.declare_parameter('ellipsoid_c', 1.10)
+        self.declare_parameter('ellipsoid_a_xy_max', 1.5)
+        self.declare_parameter('ellipsoid_a_z_max', 0.5)
+        self.declare_parameter('room_fence_cbf', False)
+        self.declare_parameter('room_x_bounds', [-4.5, 4.5])
+        self.declare_parameter('room_y_bounds', [-3.0, 3.0])
+        self.declare_parameter('room_z_bounds', [-4.0, -0.5])
+        self.declare_parameter('blind_ballistic_intercept', False)
+        self.declare_parameter('payload_drag_quad', 0.018)
+        self.declare_parameter('m0_kg', 2.0)
+        self.declare_parameter('m_hat_prior', 0.20)
+        self.declare_parameter('admittance_soft_catch', True)
+        self.declare_parameter('release_fuse_margin_s', 0.25)
+        self.declare_parameter('net_lever_arm_ned', [0.0, 0.0, -0.18])
+        self.declare_parameter('aero_calib_file', '')
+        self.ellipsoid_a = float(self.get_parameter('ellipsoid_a').value)
+        self.ellipsoid_c = float(self.get_parameter('ellipsoid_c').value)
+        self.ellipsoid_a_xy_max = float(self.get_parameter('ellipsoid_a_xy_max').value)
+        self.ellipsoid_a_z_max = float(self.get_parameter('ellipsoid_a_z_max').value)
+        self.room_fence_cbf = bool(self.get_parameter('room_fence_cbf').value)
+        self.room_x_bounds = tuple(float(v) for v in self.get_parameter('room_x_bounds').value)
+        self.room_y_bounds = tuple(float(v) for v in self.get_parameter('room_y_bounds').value)
+        self.room_z_bounds = tuple(float(v) for v in self.get_parameter('room_z_bounds').value)
+        self.blind_ballistic_intercept = bool(self.get_parameter('blind_ballistic_intercept').value)
+        self.payload_drag_quad = float(self.get_parameter('payload_drag_quad').value)
+        self.m0_kg = float(self.get_parameter('m0_kg').value)
+        self._m_hat_prior = float(self.get_parameter('m_hat_prior').value)
+        self.admittance_soft_catch = bool(self.get_parameter('admittance_soft_catch').value)
+        self.release_fuse_margin_s = float(self.get_parameter('release_fuse_margin_s').value)
+        self.net_lever_arm_ned = np.asarray(self.get_parameter('net_lever_arm_ned').value, float).reshape(3)
+        aero_calib_file = str(self.get_parameter('aero_calib_file').value).strip()
+        if aero_calib_file:
+            self._aero_table = AeroCalibrationTable.from_file(aero_calib_file)
+            self.get_logger().info(f'B: 已加载实测下洗流标定表 {aero_calib_file}')
+        else:
+            self._aero_table = AeroCalibrationTable()
+        self._a_est_stamp = None
+        self._release_init_state = None   # (t0, p0_ned, v0_ned, m_hat) 来自数传 RELEASED 硬中断
         self._hardware_watch=SourceWatch(.2)
         self._hardware_status_ready=False
         self._release_event_nonce=None
@@ -355,6 +398,8 @@ class BNode(Px4Drone):
         self.create_subscription(String,'/payload/hardware_status',self._on_hardware_status,10)
         self.create_subscription(Bool, '/payload/released', self._on_released, 10)
         self.create_subscription(String, '/payload/release_event', self._on_release_event, 10)
+        self.create_subscription(Float64MultiArray, '/payload/release_initial_state',
+                                 self._on_release_init_state, 10)
         self.pub_caught = self.create_publisher(Bool, '/payload/caught', 10)
         self.pub_miss = self.create_publisher(Bool, '/payload/miss', 10)
         self.miss_timeout_s = float(self.get_parameter('miss_timeout_s').value)
@@ -525,6 +570,44 @@ class BNode(Px4Drone):
 
     def _on_a_intent(self, msg):
         self._a_intent = list(msg.data)
+        if len(self._a_intent) >= 9 and np.isfinite(self._a_intent[8]):
+            self._m_hat_prior = float(np.clip(self._a_intent[8], 0.05, 0.60))
+
+    def _on_release_init_state(self, msg):
+        """接收数传 RELEASED 突发帧携带的微动硬中断初态 [t0, px, py, pz, vx, vy, vz, m_hat]。"""
+        if len(msg.data) < 7:
+            return
+        vals = [float(x) for x in msg.data]
+        if not np.all(np.isfinite(vals[:7])):
+            return
+        t0 = vals[0] - self.clock_offset
+        p0 = np.array(vals[1:4], float)
+        v0 = np.array(vals[4:7], float)
+        m_hat = float(np.clip(vals[7], 0.05, 0.60)) if len(vals) >= 8 and np.isfinite(vals[7]) else self._m_hat_prior
+        self._m_hat_prior = m_hat
+        if self._release_init_state is None:
+            self._release_init_state = (t0, p0, v0, m_hat)
+
+    def _blind_ballistic_state(self, now):
+        """论文 §3.2 无动捕载荷依赖的纯弹道自主预测（二次阻力 + 下洗流均值消偏 μ_aero）。"""
+        if self._release_init_state is None:
+            if self.a_est is None or self.release_ref_t0 is None:
+                return None
+            t0 = float(self.release_ref_t0)
+            p0 = self.a_est + np.array([0.0, 0.0, self.payload_release_offset])
+            v0 = self.a_vel_est.copy() if self.a_vel_est is not None else np.zeros(3)
+            m_hat = self._m_hat_prior
+        else:
+            t0, p0, v0, m_hat = self._release_init_state
+        tau = max(0.0, float(now) - t0)
+        cd_eff = self.payload_drag_quad * (0.20 / max(m_hat, 0.08))
+        pm = PayloadModel(PayloadParams(mass=m_hat, drag_mode='quadratic', drag_k=cd_eff))
+        pm.release(p0, v0)
+        pp, pv = pm.predict(tau)
+        mu_aero = self._aero_table.mean_drift_xy(m_hat, v0[:2])
+        pp = pp.copy()
+        pp[:2] += mu_aero
+        return pp, pv
 
     def _on_release_cmd(self, msg):
         # Validate A source time, not arrival time: delayed packets cannot become fresh.
@@ -629,15 +712,36 @@ class BNode(Px4Drone):
         return v
 
     def _cbf_velocity(self, v_sp):
-        """C5：速度级 CBF 防碰滤波（B 侧，用 B 对 A 的估计）。
-
-        含 T3 延迟鲁棒：a 相对状态延迟 `keepout_delay_s` 时，把安全半径收紧
-        `d_eff = keepout_dist + (‖v_A‖+‖v_B‖)·keepout_delay_s`（ρ 为延迟内相对位移界）。
-        """
+        """C5：速度级 CBF 防碰滤波（B 侧，支持经典球形 `cbf` 与论文升级版 `ellipsoid_cbf`）。"""
         if self.a_est is None:
             return v_sp
-        r = self.a_est - self.pos_world
         v_A = self.a_vel_est if self.a_vel_est is not None else np.zeros(3)
+        if self.keepout_mode == 'ellipsoid_cbf':
+            now = self.get_clock().now().nanoseconds * 1e-9
+            age_tau = (max(0.0, now - self._a_est_stamp)
+                       if self._a_est_stamp is not None else self.keepout_delay_s)
+            v_safe, _ = project_ellipsoid_cbf(
+                v_nom=v_sp,
+                p_a_del=self.a_est,
+                v_a_del=v_A,
+                p_b=self.pos_world,
+                age_tau=age_tau,
+                d_max=self.keepout_delay_s,
+                a=self.ellipsoid_a,
+                c=self.ellipsoid_c,
+                a_xy_max=self.ellipsoid_a_xy_max,
+                a_z_max=self.ellipsoid_a_z_max,
+                alpha=self.keepout_alpha,
+                v_max=self.v_max,
+            )
+            if self.room_fence_cbf:
+                v_safe = project_room_fence_cbf(
+                    v_safe, self.pos_world,
+                    self.room_x_bounds, self.room_y_bounds, self.room_z_bounds,
+                    alpha=self.keepout_alpha, v_max=self.v_max,
+                )
+            return v_safe
+        r = self.a_est - self.pos_world
         rho = (float(np.linalg.norm(v_A)) + float(np.linalg.norm(self.vel))) * self.keepout_delay_s
         d_eff = self.keepout_dist + rho
         h = float(r @ r) - d_eff ** 2
@@ -648,7 +752,7 @@ class BNode(Px4Drone):
         """B 的栈模式叠加 keep-out + 硬碰撞地板（最后一闸）。"""
         self.external_safety_reasons = []
         if self.mode == 'stack':
-            if self.keepout_mode == 'cbf':
+            if self.keepout_mode in ('cbf', 'ellipsoid_cbf'):
                 vel_ned = self._cbf_velocity(vel_ned)
             else:
                 vel_ned = self._keepout_velocity(vel_ned)
@@ -665,6 +769,9 @@ class BNode(Px4Drone):
         if len(msg.data) >= 7:
             now=self.get_clock().now().nanoseconds*1e-9
             if not self._relative_watch.accept(float(msg.data[0]),msg.data[1:7],now,time.monotonic()):return
+            self._a_est_stamp = float(msg.data[0]) - self.clock_offset
+            if len(msg.data) >= 8 and np.isfinite(msg.data[7]):
+                self._m_hat_prior = float(np.clip(msg.data[7], 0.05, 0.60))
             p_meas = np.array(msg.data[1:4], float)
             self.a_state_hist.append((float(msg.data[0]), p_meas,
                                       np.array(msg.data[4:7], float)))
@@ -1231,8 +1338,13 @@ class BNode(Px4Drone):
                 self.publish_velocity(np.zeros(3), yaw=self.yaw)
                 return
             tl = now - self.release_ref_t0
+            fuse_limit = max(
+                0.5,
+                float(getattr(self, 'keepout_delay_s', 0.0))
+                + float(getattr(self, 'release_fuse_margin_s', 0.25)),
+            )
             if tl>=0 and not self.released:
-                if tl>.5:
+                if tl > fuse_limit:
                     self.request_hold('release execution unconfirmed');return
                 self._hold_during_opening(pos);return
             if tl < 0.0:
@@ -1240,31 +1352,50 @@ class BNode(Px4Drone):
                 self._hold_during_opening(pos)
                 return
             # Keep detachment time immutable; start a separate trajectory from
-            # current observed state only after fresh falling motion is confirmed.
+            # current observed state only after fresh falling motion is confirmed
+            # (or immediately via blind ballistic prediction upon microswitch RELEASED).
+            blind_mode = bool(getattr(self, 'blind_ballistic_intercept', False))
             if not self._dive_anchored:
-                falling = (self._payload_for_intercept(now) is not None and self.v_pay is not None
-                           and float(self.v_pay[2]) > self.dive_anchor_vz)
-                if falling or (not self.require_physical_capture and tl > 0.5):
+                if blind_mode and self.released:
                     self.stack_plan = None
                     self._a_adapt = None
                     self._dive_anchored = True
                     self._dive_t0 = now
                     tl = 0.0
                     self.get_logger().warn(
-                        f'B: DIVE 从当前状态规划（falling={falling}），保留脱离时刻')
+                        f'B: 无动捕载荷纯弹道模式启动（m̂={getattr(self, "_m_hat_prior", 0.20):.3f}kg）')
                 else:
-                    if self.require_physical_capture and tl>.5:
-                        self.request_hold('released payload motion unconfirmed');return
-                    # Sensor confirmation is still pending: no speculative dive.
-                    self._hold_during_opening(pos)
-                    return
+                    falling = (self._payload_for_intercept(now) is not None and self.v_pay is not None
+                               and float(self.v_pay[2]) > self.dive_anchor_vz)
+                    if falling or (not self.require_physical_capture and tl > 0.5):
+                        self.stack_plan = None
+                        self._a_adapt = None
+                        self._dive_anchored = True
+                        self._dive_t0 = now
+                        tl = 0.0
+                        self.get_logger().warn(
+                            f'B: DIVE 从当前状态规划（falling={falling}），保留脱离时刻')
+                    else:
+                        if self.require_physical_capture and tl > fuse_limit:
+                            self.request_hold('released payload motion unconfirmed');return
+                        # Sensor confirmation is still pending: no speculative dive.
+                        self._hold_during_opening(pos)
+                        return
             tl = now - self._dive_t0
             if self.stack_plan is None:
-                state=self._payload_for_intercept(now)
+                state = (self._blind_ballistic_state(now)
+                         if blind_mode
+                         else self._payload_for_intercept(now))
                 if state is None:
                     self.request_hold('no fresh post-release payload state for intercept');return
                 pp,pv=state
-                a_dive_use=None if self.auto_min_dive else self.a_dive
+                if bool(getattr(self, 'admittance_soft_catch', False)) and not self.auto_min_dive:
+                    a_dive_use = admittance_profile(
+                        float(getattr(self, '_m_hat_prior', 0.20)),
+                        m0_kg=float(getattr(self, 'm0_kg', 2.0)),
+                    ).a_dive
+                else:
+                    a_dive_use = None if self.auto_min_dive else self.a_dive
                 self.stack_plan=plan_stack_intercept(
                     payload_height=-pp[2]-self.funnel_mount_height,
                     b_height=-pos[2],payload_vz=pv[2],b_vz=self.vel[2],
@@ -1280,9 +1411,14 @@ class BNode(Px4Drone):
                     self.pub_miss.publish(Bool(data=True));return
             xy_tgt = self.a_est[:2] if self.a_est is not None else pos[:2]
             vxy_ff = np.zeros(2)
-            # 编队模式：物块就是从 A 释放的（无释放误差），直接跟踪 A 更稳
-            # （避免跟踪带噪的物块估计引起横摆）；否则跟踪物块形成闭环纠正释放误差。
-            if self.track_payload and not self.use_formation:
+            # 论文 §3.2 无动捕载荷纯弹道拦截：仅凭数传离钩初态积分目标（叠加网口杆臂偏置）
+            if blind_mode:
+                bs = self._blind_ballistic_state(now)
+                if bs is not None:
+                    lever = getattr(self, 'net_lever_arm_ned', np.zeros(3))
+                    xy_tgt = bs[0][:2] - lever[:2]
+                    vxy_ff = bs[1][:2]
+            elif self.track_payload and not self.use_formation:
                 pe = self._payload_est(now)     # 闭环：跟踪载荷本身（含测量噪声/延迟）
                 if pe is not None:
                     xy_tgt = pe[0][:2]
@@ -1355,7 +1491,21 @@ class BNode(Px4Drone):
             tgt_alt = min(tgt_alt, (-self.a_est[2]) - self._gap_eff())
         v = self.hover_velocity(tgt[:2], tgt_alt, kp_xy=1.5, max_speed=self.v_max,
                                 kp_z=1.5, max_climb=1.5)
-        self.publish_velocity(v, yaw=self.yaw)
+        acc_ff = None
+        # 触网后 1.5s 内执行先验质量整定的变导纳缓冲与 +m_hat*g 推力前馈抑制掉高
+        if (bool(getattr(self, 'admittance_soft_catch', False))
+                and self.caught and self._caught_t is not None
+                and 0.0 <= (now - self._caught_t) <= 1.5):
+            vz_adm, ff_z = compute_admittance_vz(
+                z_err_ned=(-tgt_alt - pos[2]),
+                vz_ned=float(self.vel[2]),
+                m_hat=float(getattr(self, '_m_hat_prior', 0.20)),
+                m0_kg=float(getattr(self, 'm0_kg', 2.0)),
+                max_vz=1.8,
+            )
+            v[2] = vz_adm
+            acc_ff = np.array([0.0, 0.0, ff_z], dtype=float)
+        self.publish_velocity(v, yaw=self.yaw, acc_ff=acc_ff)
 
 
 def main(args=None):

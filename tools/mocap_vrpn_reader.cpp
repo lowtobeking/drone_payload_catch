@@ -11,7 +11,7 @@
 
 static volatile std::sig_atomic_t running = 1;
 static void stop(int) { running = 0; }
-struct Samples { const char *tracker; unsigned long received=0, invalid=0; };
+struct Samples { const char *tracker; int expected_sensor; unsigned long received=0, invalid=0; };
 
 void VRPN_CALLBACK pose_cb(void *opaque, const vrpn_TRACKERCB pose) {
     auto &s = *static_cast<Samples *>(opaque);
@@ -29,7 +29,7 @@ void VRPN_CALLBACK pose_cb(void *opaque, const vrpn_TRACKERCB pose) {
     auto mono = duration_cast<microseconds>(steady_clock::now().time_since_epoch()).count();
     const std::int64_t source = std::int64_t(pose.msg_time.tv_sec)*1000000 + pose.msg_time.tv_usec;
     std::cout << std::setprecision(17)
-      << "{\"schema\":1,\"tracker\":\"planeA\",\"sensor\":0,\"frame\":\"world\","
+      << "{\"schema\":1,\"tracker\":\"" << s.tracker << "\",\"sensor\":" << s.expected_sensor << ",\"frame\":\"world\","
       << "\"server_stamp_us\":" << source
       << ",\"receive_wall_us\":" << wall << ",\"receive_monotonic_us\":" << mono
       << ",\"position\":[" << pose.pos[0] << "," << pose.pos[1] << "," << pose.pos[2]
@@ -39,10 +39,12 @@ void VRPN_CALLBACK pose_cb(void *opaque, const vrpn_TRACKERCB pose) {
 
 int main(int argc, char **argv) {
     const bool continuous_ground = argc == 6 && std::string(argv[5]) == "--continuous-ground";
-    if ((argc != 5 && !continuous_ground) || std::string(argv[2]) != "planeA") {
-        std::cerr << "usage: mocap_vrpn_reader SERVER:PORT planeA LOCAL_IP SECONDS\n";
+    const std::string tracker = argc >= 3 ? std::string(argv[2]) : "";
+    if ((argc != 5 && !continuous_ground) || (tracker != "planeA" && tracker != "planeB")) {
+        std::cerr << "usage: mocap_vrpn_reader SERVER:PORT planeA|planeB LOCAL_IP SECONDS\n";
         return 2;
     }
+    const int expected_sensor = (tracker == "planeB") ? 1 : 0;
     double seconds;
     try { seconds = std::stod(argv[4]); }
     catch (...) { return 2; }
@@ -51,7 +53,7 @@ int main(int argc, char **argv) {
     std::signal(SIGTERM, stop);
     auto *conn = vrpn_get_connection_by_name(argv[1], nullptr, nullptr, nullptr, nullptr, argv[3], true);
     if (!conn) return 3;
-    Samples samples{argv[2], 0, 0};
+    Samples samples{argv[2], expected_sensor, 0, 0};
     {
         std::string name = std::string(argv[2]) + "@" + argv[1];
         vrpn_Tracker_Remote tracker(name.c_str(), conn);

@@ -1,0 +1,87 @@
+{
+  "generated_at_utc": "2026-11-28T12:14:00.474080+00:00",
+  "n_total_samples": 144,
+  "masses_kg": [
+    0.1,
+    0.2,
+    0.3
+  ],
+  "static_bias_xy_m": [
+    0.00922,
+    -0.004021
+  ],
+  "per_mass": {
+    "100g": {
+      "mass_kg": 0.1,
+      "n_samples": 48,
+      "c_mu_s": 0.048994,
+      "sigma_aero_m": 0.035472,
+      "sigma_track_m": 0.03727,
+      "track_source": "measured",
+      "raw_rmse_m": 0.060243,
+      "debiased_rmse_m": 0.049902,
+      "residual_mean_norm_m": 0.005932,
+      "variance_reduction_r2": 0.3138
+    },
+    "200g": {
+      "mass_kg": 0.2,
+      "n_samples": 48,
+      "c_mu_s": 0.023688,
+      "sigma_aero_m": 0.023894,
+      "sigma_track_m": 0.035846,
+      "track_source": "measured",
+      "raw_rmse_m": 0.037433,
+      "debiased_rmse_m": 0.033615,
+      "residual_mean_norm_m": 0.008381,
+      "variance_reduction_r2": 0.1936
+    },
+    "300g": {
+      "mass_kg": 0.3,
+      "n_samples": 48,
+      "c_mu_s": 0.021706,
+      "sigma_aero_m": 0.017932,
+      "sigma_track_m": 0.039946,
+      "track_source": "measured",
+      "raw_rmse_m": 0.02736,
+      "debiased_rmse_m": 0.025227,
+      "residual_mean_norm_m": 0.003155,
+      "variance_reduction_r2": 0.1498
+    }
+  },
+  "rice_certificate_preview": {
+    "100g": {
+      "sigma_m_at_1mps": 0.05363,
+      "T_exact_eps005_m": 0.07971
+    },
+    "200g": {
+      "sigma_m_at_1mps": 0.04566,
+      "T_exact_eps005_m": 0.09698
+    },
+    "300g": {
+      "sigma_m_at_1mps": 0.04633,
+      "T_exact_eps005_m": 0.09559
+    }
+  },
+  "aero_calibration": {
+    "mean_coeff_by_mass": {
+      "0.100": 0.048994,
+      "0.200": 0.023688,
+      "0.300": 0.021706
+    },
+    "sigma_by_mass": {
+      "0.100": 0.035472,
+      "0.200": 0.023894,
+      "0.300": 0.017932
+    },
+    "track_by_mass": {
+      "0.100": 0.03727,
+      "0.200": 0.035846,
+      "0.300": 0.039946
+    },
+    "static_bias_xy": [
+      0.00922,
+      -0.004021
+    ]
+  },
+  "mode": "mock"
+}

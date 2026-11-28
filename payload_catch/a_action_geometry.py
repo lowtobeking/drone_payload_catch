@@ -23,6 +23,8 @@ class AActionGeometry:
     takeoff_timeout_s: float
     translate_timeout_s: float
     settle_timeout_s: float
+    wait_for_b: bool = False
+    wait_b_timeout_s: float = 35.0
 
     def target_ned_m(self, origin_ned_m):
         north, east, down = origin_ned_m
@@ -52,6 +54,12 @@ class AActionGeometry:
                 and 8 <= self.translate_timeout_s <= 40
                 and self.settle_before_pwm_s < self.settle_timeout_s <= 20):
             raise ValueError('invalid action phase timeout')
+        if type(self.wait_for_b) is not bool:
+            raise ValueError('wait_for_b must be boolean')
+        if (type(self.wait_b_timeout_s) not in (int, float)
+                or not math.isfinite(self.wait_b_timeout_s)
+                or not 5.0 <= self.wait_b_timeout_s <= 90.0):
+            raise ValueError('invalid wait_b_timeout_s')
         return self
 
 

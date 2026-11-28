@@ -30,7 +30,8 @@ class AActionMission:
         self.stop_latched = True
         return None, 'land'
 
-    def tick(self, now, position_ned_m, velocity_ned_m, *, flight_healthy):
+    def tick(self, now, position_ned_m, velocity_ned_m, *, flight_healthy,
+             b_ready_for_pwm=False, b_departed=False):
         if self.stop_latched or self.origin is None:
             return None, None
         if not math.isfinite(now):
@@ -47,7 +48,9 @@ class AActionMission:
         if ((self.phase == 'TAKEOFF' and elapsed > g.takeoff_timeout_s)
                 or (self.phase == 'TRANSLATE' and now - self.translate_started > g.translate_timeout_s)
                 or (self.phase == 'SETTLE' and elapsed > g.settle_timeout_s)
+                or (self.phase == 'WAIT_B_ALIGN' and elapsed > g.wait_b_timeout_s)
                 or (self.phase == 'PWM_ACTION' and elapsed > g.pwm_output_s + 1.0)
+                or (self.phase == 'WAIT_B_DEPART' and elapsed > g.wait_b_timeout_s)
                 or (self.phase == 'RETURN_TRANSLATE' and
                     now - self.return_started > g.translate_timeout_s)
                 or (self.phase == 'RETURN_SETTLE' and elapsed > g.settle_timeout_s)):
@@ -78,14 +81,33 @@ class AActionMission:
                 self.stable_since = None
                 self.phase_started = now
             elif now-self.stable_since >= g.settle_before_pwm_s:
+                if g.wait_for_b:
+                    self.phase = 'WAIT_B_ALIGN'
+                    self.phase_started = now
+                    return [0., 0., 0.], None
                 self.phase = 'PWM_ACTION'
                 self.phase_started = now
                 self.action_sent = True
                 return [0., 0., 0.], 'open'
+        elif self.phase == 'WAIT_B_ALIGN':
+            if b_ready_for_pwm and stable:
+                self.phase = 'PWM_ACTION'
+                self.phase_started = now
+                self.action_sent = True
+                return [0., 0., 0.], 'open'
+            if stable:
+                return [0., 0., 0.], None
         elif self.phase == 'PWM_ACTION':
             if not stable:
                 return self._abort('position or speed lost during PWM action')
             return [0., 0., 0.], None
+        elif self.phase == 'WAIT_B_DEPART':
+            if b_departed:
+                self.phase = 'RETURN_TRANSLATE'
+                self.phase_started = self.return_started = now
+                self.stable_since = None
+            elif stable:
+                return [0., 0., 0.], None
         elif self.phase == 'RETURN_TRANSLATE' and stable:
             self.phase = 'RETURN_SETTLE'
             self.phase_started = now
@@ -118,6 +140,11 @@ class AActionMission:
         if (not math.isfinite(now) or self.phase_started is None
                 or now < self.phase_started):
             return self._abort('invalid PWM completion time')[1]
+        if self.geometry.wait_for_b:
+            self.phase = 'WAIT_B_DEPART'
+            self.phase_started = now
+            self.stable_since = None
+            return None
         self.phase = 'RETURN_TRANSLATE'
         self.phase_started = self.return_started = now
         self.stable_since = None

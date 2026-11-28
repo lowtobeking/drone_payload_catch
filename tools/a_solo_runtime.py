@@ -15,10 +15,12 @@ from payload_catch.host_runtime import load_profile,validate_observed
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--profile",required=True)
+    ap.add_argument("--role",default="a",choices=("a","b"))
     args=ap.parse_args()
     profile=load_profile(args.profile)
-    if profile["role"]!="a" or profile["system_id"]!=1 or socket.gethostname()!=profile["hostname"]:
-        raise ValueError("A-only runtime profile/host mismatch")
+    expected_sysid=1 if args.role=="a" else 2
+    if profile["role"]!=args.role or profile["system_id"]!=expected_sysid or socket.gethostname()!=profile["hostname"]:
+        raise ValueError(f"{args.role.upper()}-only runtime profile/host mismatch")
     observed=observe(profile)
     failures=validate_observed(profile,observed)
     print(json.dumps(dict(passed=not failures,failures=failures,

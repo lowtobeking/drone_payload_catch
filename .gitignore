@@ -3,6 +3,17 @@ __pycache__/
 build/
 install/
 log/
+logs/
+*.log
+
+# LaTeX 编译中间产物（保留 .tex / .md / .pdf）
+docs/paper_draft/*.aux
+docs/paper_draft/*.fdb_latexmk
+docs/paper_draft/*.fls
+docs/paper_draft/*.out
+docs/paper_draft/*.synctex.gz
+docs/paper_draft/*.toc
+docs/paper_draft/tstex_modules/
 
 # Word 临时锁文件
 ~$*.docx

@@ -53,7 +53,7 @@ def local_identity():
         boot_id=Path("/proc/sys/kernel/random/boot_id").read_text().strip())
 
 
-def check_runtime(root, profile):
+def check_runtime(root, profile, *, role="a"):
     """Read-only existing host check, never changes services or PX4 parameters."""
     if not profile:
         return ["host_profile not supplied"]
@@ -61,7 +61,7 @@ def check_runtime(root, profile):
         "ROS_DOMAIN_ID="+os.environ.get("ROS_DOMAIN_ID", "0"),
         "RMW_IMPLEMENTATION="+os.environ.get("RMW_IMPLEMENTATION", ""),
         "ROS_LOCALHOST_ONLY="+os.environ.get("ROS_LOCALHOST_ONLY", "0"),
-        "/usr/bin/python3", str(Path(root)/"tools/a_solo_runtime.py"), "--profile", profile],
+        "/usr/bin/python3", str(Path(root)/"tools/a_solo_runtime.py"), "--profile", profile, "--role", role],
         cwd=root, timeout=25, capture_output=True, text=True, encoding="utf-8", errors="replace")
     return [] if result.returncode == 0 else [
         "host runtime check failed: " + result.stdout.strip() + " " + result.stderr.strip()]
@@ -157,6 +157,7 @@ class SoloNode(Node):
     topic = TOPIC
     control = CONTROL
     node_prefix = "a_solo_"
+    host_role = "a"
     start_confirm = "A_ONLY_TAKEOFF"
     log_prefix = "A_SOLO "
 
@@ -205,7 +206,7 @@ class SoloNode(Node):
                     self.runtime_errors.append("installed/source code mismatch: "+name)
             if self.execute:
                 try:
-                    self.runtime_errors += check_runtime(self.root, param("host_profile"))
+                    self.runtime_errors += check_runtime(self.root, param("host_profile"), role=self.host_role)
                 except (OSError, subprocess.SubprocessError) as exc:
                     self.runtime_errors.append("host runtime check error: "+str(exc))
         self.wall_time = time.time

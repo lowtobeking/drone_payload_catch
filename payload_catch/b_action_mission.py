@@ -54,7 +54,9 @@ class BActionMission:
         g = self.geometry
         if self.phase == "TAKEOFF":
             meet = g.meet_target_ned_m(a_pos_ned_m)
-            return (self.origin[0], self.origin[1], meet[2])
+            safe_floor_z = self.origin[2] - g.min_takeoff_height_m
+            target_z = min(meet[2], safe_floor_z) if meet[2] > self.origin[2] else meet[2]
+            return (self.origin[0], self.origin[1], target_z)
         if self.phase in ("APPROACH", "ALIGN_SETTLE"):
             return g.meet_target_ned_m(a_pos_ned_m)
         if self.phase in ("DEPART_TRANSLATE", "DEPART_SETTLE", "LAND_REQUESTED"):
@@ -89,18 +91,30 @@ class BActionMission:
 
         target = self.current_target(a_pos_ned_m)
         stable, error = self._is_stable(target, b_pos_ned_m, b_vel_ned_m)
+        vert_sep = (b_pos_ned_m[2] - a_pos_ned_m[2]) if _valid_vec3(a_pos_ned_m) else math.inf
+        xy_from_a = (
+            math.hypot(b_pos_ned_m[0] - a_pos_ned_m[0], b_pos_ned_m[1] - a_pos_ned_m[1])
+            if _valid_vec3(a_pos_ned_m)
+            else math.inf
+        )
+        sep_ok = vert_sep >= g.min_vertical_separation_m
 
-        if self.phase == "TAKEOFF" and stable:
-            self.phase = "APPROACH"
-            self.phase_started = now
-            self.approach_started = now
-            self.stable_since = None
-        elif self.phase == "APPROACH" and stable:
+        if self.phase == "TAKEOFF":
+            meet_z = g.meet_target_ned_m(a_pos_ned_m)[2]
+            safe_floor_z = self.origin[2] - g.min_takeoff_height_m
+            if meet_z > safe_floor_z and xy_from_a < g.keepout_xy_m:
+                return self._abort("planeA too low inside keepout radius")
+            if stable and sep_ok:
+                self.phase = "APPROACH"
+                self.phase_started = now
+                self.approach_started = now
+                self.stable_since = None
+        elif self.phase == "APPROACH" and stable and sep_ok:
             self.phase = "ALIGN_SETTLE"
             self.phase_started = now
             self.stable_since = now
         elif self.phase == "ALIGN_SETTLE":
-            if not stable:
+            if not stable or not sep_ok:
                 self.phase = "APPROACH"
                 self.stable_since = None
                 self.phase_started = now
@@ -129,7 +143,18 @@ class BActionMission:
             return [0.0, 0.0, 0.0], target, None
 
         error = [target[i] - b_pos_ned_m[i] for i in range(3)]
+        vz = max(-g.max_vertical_speed_m_s, min(g.max_vertical_speed_m_s, 1.5 * error[2]))
+        if self.phase == "APPROACH" and not sep_ok:
+            # Never approach horizontally while vertical separation below planeA is violated.
+            if xy_from_a < g.keepout_xy_m:
+                dx = b_pos_ned_m[0] - a_pos_ned_m[0]
+                dy = b_pos_ned_m[1] - a_pos_ned_m[1]
+                norm = math.hypot(dx, dy)
+                if norm < 1e-6:
+                    return [-g.max_horizontal_speed_m_s, 0.0, vz], target, None
+                s = g.max_horizontal_speed_m_s / norm
+                return [dx * s, dy * s, vz], target, None
+            return [0.0, 0.0, vz], target, None
         xy_norm = math.hypot(error[0], error[1])
         scale = min(1.0, g.max_horizontal_speed_m_s / max(xy_norm, 1e-9))
-        vz = max(-g.max_vertical_speed_m_s, min(g.max_vertical_speed_m_s, 1.5 * error[2]))
         return [error[0] * scale, error[1] * scale, vz], target, None

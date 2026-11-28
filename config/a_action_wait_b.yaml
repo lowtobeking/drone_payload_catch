@@ -1,0 +1,19 @@
+# A-only empty-claw action with lightweight inter-drone B-wait handshake.
+schema: a_action_solo_v1
+travel_mocap_x_m: -2.0
+return_mocap_y_m: 1.5
+height_above_takeoff_m: 1.0
+settle_before_pwm_s: 2.0
+max_horizontal_speed_m_s: 0.30
+max_vertical_speed_m_s: 0.30
+waypoint_xy_tolerance_m: 0.15
+waypoint_height_tolerance_m: 0.10
+waypoint_speed_tolerance_m_s: 0.15
+pwm_open_us: 1700
+pwm_output_s: 1.5
+payload_attached: false
+takeoff_timeout_s: 25.0
+translate_timeout_s: 20.0
+settle_timeout_s: 10.0
+wait_for_b: true
+wait_b_timeout_s: 35.0

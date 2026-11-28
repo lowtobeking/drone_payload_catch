@@ -90,7 +90,7 @@ def validate_observed(d,s,*,fleet=None):
     require(s.get('agent_pids')==[a.get('pid')],'duplicate or unrecognized MicroXRCEAgent process')
     relay=s.get('relay',{});argv=relay.get('argv',[])
     expected=[d['relay']['script'],d['relay']['ground_station_ip']]
-    if d.get('ownership')=='managed':
+    if d.get('ownership')=='managed' or d['relay']['unit'].startswith('payload-catch-'):
         expected=[d['relay']['script'],'--fc-ip',d['network']['fc_ip'],
                   '--gcs-ip',d['relay']['ground_station_ip'],'--port',str(d['relay']['port'])]
     require(len(argv)>1 and argv[1:]==expected,'relay script/FC/ground station destination mismatch')

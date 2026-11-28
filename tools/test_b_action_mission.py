@@ -218,6 +218,40 @@ class BActionMissionTests(unittest.TestCase):
             )
         )
 
+    def test_collision_avoidance_blocks_approach_and_pushes_out_when_too_close(self):
+        geometry = load_b_action_geometry(ROOT / "config/b_action_solo.yaml")
+        mission = BActionMission(geometry)
+        origin = (-1.5, 0.0, 0.0)
+        mission.start(origin)
+        zero = (0.0, 0.0, 0.0)
+        a_ground = (0.0, 0.0, -0.1)
+        # B is far from A (1.5 m >= keepout 0.8 m) while A is still low -> B holds at 0.40 m, stays in TAKEOFF.
+        vel, tgt, act = mission.tick(0.0, (-1.5, 0.0, -0.4), zero, a_ground, flight_healthy=True)
+        self.assertEqual(mission.phase, "TAKEOFF")
+        self.assertIsNone(act)
+        self.assertAlmostEqual(tgt[2], -0.4)
+        # Once A climbs to 1.0 m (-1.0), vertical separation is 0.60 >= 0.45 -> enters APPROACH.
+        a_hover = (0.0, 0.0, -1.0)
+        vel, tgt, act = mission.tick(1.0, (-1.5, 0.0, -0.4), zero, a_hover, flight_healthy=True)
+        self.assertEqual(mission.phase, "APPROACH")
+        self.assertGreater(vel[0], 0.0)
+        # If vertical separation drops below 0.45 m outside keepout, horizontal velocity is zeroed.
+        vel, _, _ = mission.tick(2.0, (-1.2, 0.0, -0.7), zero, a_hover, flight_healthy=True)
+        self.assertEqual(vel[:2], [0.0, 0.0])
+        self.assertGreater(vel[2], 0.0)
+        # If vertical separation drops below 0.45 m INSIDE keepout (< 0.80 m), B pushes radially away from A.
+        vel, _, _ = mission.tick(3.0, (-0.3, 0.0, -0.7), zero, a_hover, flight_healthy=True)
+        self.assertLess(vel[0], 0.0)
+        self.assertGreater(vel[2], 0.0)
+
+    def test_takeoff_aborts_if_a_too_low_inside_keepout(self):
+        geometry = load_b_action_geometry(ROOT / "config/b_action_solo.yaml")
+        mission = BActionMission(geometry)
+        mission.start((0.2, 0.0, 0.0))
+        vel, tgt, act = mission.tick(0.0, (0.2, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), flight_healthy=True)
+        self.assertEqual(mission.phase, "ABORT")
+        self.assertEqual(act, "land")
+
 
 if __name__ == "__main__":
     unittest.main()
