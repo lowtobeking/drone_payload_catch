@@ -143,14 +143,16 @@ def live_checks(runner=_run) -> list:
     return R
 
 
-def probe_live(runner=_run, gps=False, rc=False) -> list:
+def probe_live(runner=_run, gps=False, rc=False, sitl_ground_mag=False) -> list:
     """优先用 `tools/live_probe.py`（持续订阅，覆盖 EKF/failsafe/磁/IMU/GPS）；
     不可用或结果不完整时明确失败，禁止回退快照放行。"""
     script = Path(__file__).resolve().parent / 'live_probe.py'
-    cmd = [sys.executable, str(script), '--json', '--seconds', '3']
+    cmd = [sys.executable, str(script), '--json', '--seconds', '5' if sitl_ground_mag else '3']
     if gps:
         cmd.append('--gps')
     if rc:cmd.append('--rc')
+    if sitl_ground_mag:
+        cmd.append('--sitl-ground-mag')
     rc, out = runner(cmd, timeout=25)
     try:
         raw = json.loads(out)
@@ -192,7 +194,7 @@ def probe_params(runner=_run, param_file=None, mavlink=None, profile='sitl', sys
             or not raw['issues'] or (system_id is not None and raw.get('system_id') != system_id)):
         return None
     try:
-        results = [Res(f'fcu: {it["name"]}', it['status'], it.get('detail', ''))
+        results = [Res(f'fcu: {it["name"]}', it.get('status') or it['level'], it.get('detail', ''))
                    for it in raw['issues']]
     except (KeyError, TypeError):
         return None
@@ -279,7 +281,8 @@ def main(argv=None) -> int:
         print(f'=== 起飞前自检（{mode}{extra}）===')
     results = check_environment(dict(os.environ), ROOT, strict_sitl=args.sitl)
     if args.live:
-        live = probe_live(gps=args.gps,rc=args.rc)
+        live = probe_live(gps=args.gps, rc=args.rc,
+                          sitl_ground_mag=(args.param_profile == 'sitl'))
         results += live
     if args.logs is not None:
         results += check_px4_logs(args.logs)

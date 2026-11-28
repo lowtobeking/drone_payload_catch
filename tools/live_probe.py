@@ -52,6 +52,8 @@ def main(argv=None):
     ap.add_argument('--drone', default='both', choices=['0', '1', 'both'])
     ap.add_argument('--gps', action='store_true')
     ap.add_argument('--rc',action='store_true',help='require independent radio receiver input')
+    ap.add_argument('--sitl-ground-mag', action='store_true',
+                    help='PX4 1.16 SITL 地面磁力计起飞前允许 cs_yaw_align 替代 in-flight mag align')
     ap.add_argument('--gps-eph-max', type=float, default=GPS_EPH_MAX)
     ap.add_argument('--gps-epv-max', type=float, default=GPS_EPV_MAX)
     ap.add_argument('--gps-sats-min', type=int, default=GPS_SATS_MIN)
@@ -71,7 +73,8 @@ def main(argv=None):
             rclpy.spin_once(node, timeout_sec=0.05)
         out = {i: evaluate(acc.snapshot(time.monotonic()), require_gps=args.gps,require_rc=args.rc,
                           gps_eph_max=args.gps_eph_max, gps_epv_max=args.gps_epv_max,
-                          gps_sats_min=args.gps_sats_min) for i, acc in node.acc.items()}
+                          gps_sats_min=args.gps_sats_min,
+                          sitl_ground_mag=args.sitl_ground_mag) for i, acc in node.acc.items()}
     finally:
         node.destroy_node()
         rclpy.shutdown()

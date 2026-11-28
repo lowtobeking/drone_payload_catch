@@ -18,15 +18,15 @@
 
 ---
 
-## 1. 当前总体进度总览（约 64% 已完成）
+## 1. 当前总体进度总览（约 66% 已完成）
 
-> **一句话现状**：**理论推导、核心代码升级、44 B 数传协议、双机动作链、大样本仿真主表、4 组期刊级矢量图、中英文完整初稿与 Phase 1 台架自动化标定三件套（S2）已全部就位**；剩余约 **36%** 集中在**实验室硬件改机与实测标定（S3–S5）$\to$ 单机/双机实飞采集数据（Phase 2–3）$\to$ 回填实飞数据定稿投稿**。
+> **一句话现状**：**Stage 1–3（含 S1 `MODE=paper` 完整 Gazebo 飞行闭环验收）与 Stage 4 台架自动化标定三件套（S2）已全部完成**；剩余约 **34%** 集中在**实验室硬件改机与实测标定（S3–S5）$\to$ 单机/双机实飞采集数据（Phase 2–3）$\to$ 回填实飞数据定稿投稿**。
 
 | 阶段 | 阶段名称 | 完成度 | 当前状态 | 关键产出 / 剩余阻塞项 |
 | :--- | :--- | :---: | :---: | :--- |
 | **Stage 1** | 论文定稿、仓库清理与唯一基准配置 | **100%** | ✅ 已完成 | `docs/PAPER_SPEC.md`、`AGENTS.md`、`BOARD.md`、仓库清理 |
-| **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、51/51 自检通过 |
-| **Stage 3** | 论文仿真扫参、5 组期刊矢量图与中英文精修初稿 | **98%** | 🟡 基本完成 | 5 组 300 dpi PNG/PDF 图（含 `fig_system_architecture` 系统架构总图 + 4 组独立跨栏仿真图）、`paper_sim_tables.md`、`manuscript_cn.md`、`manuscript_ieee.tex/pdf`（11 页，0 Errors / 0 Warnings / 0 Overfull）已就位；仅剩可选的本机 SITL 端口排查（S1） |
+| **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、52/52 自检通过 |
+| **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成 | 5 组 300 dpi PNG/PDF 图（含 `fig_system_architecture` + 4 组独立跨栏仿真图）、`paper_sim_tables.md`、`manuscript_cn.md`、`manuscript_ieee.tex/pdf`（11 页，0 Errors/0 Warnings/0 Overfull）、`MODE=paper` SITL 端到端 `STACK CAPTURED`（`horiz=0.036 m`，`min_relA=1.601 m`，零 failsafe） |
 | **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **25%** | 🟡 **进行中（S2 已完成）** | **已完成 S2**：`bench_servo_latency.py`、`bench_telemetry_radio.py`、`fit_aero_table.py` 及单测；**待实操**：硬件改机与台架实测（S3–S5） |
 | **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **0%** | ⏳ 待开始 | 单机 B 软网接载、单机 A 辨识脱离与尾流标定、双机主消融与外部基线、$100/200/300\text{ g}$ 盲测与 `ABORT` 演示（S6–S9） |
 | **Stage 6** | **实飞数据自动出图、回填初稿与正式投稿** | **0%** | ⏳ 待开始 | 实飞日志解析脚本、Fig. 3–6 实飞图、填完 `manuscript` 占位框、2 分钟演示视频与定稿投稿（S10–S12） |
@@ -47,12 +47,15 @@
 
 ### Stage 3 收尾（可选，不阻塞硬件标定）
 
-#### [ ] S1：排查本机 SITL 起飞门禁并跑通一轮 `MODE=paper` 完整 Gazebo 飞行（可选加分）
-* **现状问题**：`MODE=paper bash run_m6_sitl.sh 65` 中 Gazebo 与双机 PX4 EKF 已正常 READY，但 `preflight_check.py` 拦截了 `heading_good_for_control` 与 `18570/18571` MAVLink 参数读取端口。
-* **AI 职责**：排查 `run_m6_sitl.sh` / `preflight_params.py` 在本机 PX4-1.16 SITL 下的参数端口映射与航向就绪等待时机（**不魔改 PX4 源码**），跑通一次完整的 `MODE=paper` 仿真起飞→对正→释放→下潜捕获→落地日志。
-* **硬性验收标准（DoD）**：
-  1. `MODE=paper bash run_m6_sitl.sh 70` 日志出现 `STACK CAPTURED` 且零 PX4 `failsafe`；
-  2. `bash tools/run_checks.sh --quick` 保持 `FAIL=0`。
+#### [x] S1：排查本机 SITL 起飞门禁并跑通一轮 `MODE=paper` 完整 Gazebo 飞行（已完成）
+* **根因与修复（不改 PX4 源码、不弱化真机安全门禁）**：
+  1. `tools/preflight_params.py` 增大 UDP `SO_RCVBUF` 并补齐标准 MAVLink 丢失索引 `param_request_read_send` 重传，18570/18571 全量稳定读齐 1015 项参数；
+  2. `tools/preflight_check.py` 修复 `probe_params()` 误读 `it['status']`（实为 `it['level']`）的 bug，且 SITL 探测窗设为 5s 防 1 Hz 话题帧不足；
+  3. `payload_catch/fcu_params.py` 将 4 项实机 failsafe 严格判据收归 `indoor`/`outdoor` 分支，保留 `4001_gz_x500` SITL 防 time-jump 误触；
+  4. `payload_catch/{preflight_health,safety_runtime,safety_supervisor,px4_iface}.py` + `launch/catch_stack_launch.py` 仅针对 SITL 磁力计模式增加 `sitl_ground_mag` 地面航向对齐放行与起飞 `heading_reset_counter` 豁免。
+* **硬性验收标准（DoD）核验通过**：
+  1. `MODE=paper bash run_m6_sitl.sh 70` 自检 `fail=0`，双机同步起飞→对正→释放→温和下潜→`STACK CAPTURED`（`horiz=0.036 m`、`rel_v=3.085 m/s`、`min_relA=1.601 m`、`caught=True`），双机 PX4 零 `failsafe`；
+  2. `bash tools/run_checks.sh --quick` **PASS=52, FAIL=0**。
 
 ---
 

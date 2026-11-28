@@ -80,9 +80,11 @@ class Px4Drone(Node):
         self.declare_parameter('preflight_report', '')
         self.declare_parameter('preflight_require_gps', True)
         self.declare_parameter('preflight_require_rc', True)
+        self.declare_parameter('preflight_sitl_ground_mag', False)
         self._takeoff_gate = TakeoffGate(
             require_gps=bool(self.get_parameter('preflight_require_gps').value),
-            require_rc=bool(self.get_parameter('preflight_require_rc').value))
+            require_rc=bool(self.get_parameter('preflight_require_rc').value),
+            sitl_ground_mag=bool(self.get_parameter('preflight_sitl_ground_mag').value))
         self._operator_paused = False
         self._supervisor_watch = SourceWatch()
         self._supervisor_permit = False
@@ -308,10 +310,10 @@ class Px4Drone(Node):
         self._est_vz_max = float(msg.vz_max) if math.isfinite(msg.vz_max) else float('inf')
         self._est_hagl_min = (float(msg.hagl_min) if math.isfinite(msg.hagl_min)
                               else float('inf'))
-        # 估计器跳变检测（reset counter 变化）
+        # 估计器跳变检测（reset counter 变化；SITL 磁力计模式起飞瞬间必做一次 in-flight mag align 递增 heading_reset_counter）
         counters = (int(msg.xy_reset_counter), int(msg.z_reset_counter),
                     int(msg.vxy_reset_counter), int(msg.vz_reset_counter),
-                    int(msg.heading_reset_counter))
+                    0 if self._takeoff_gate.sitl_ground_mag else int(msg.heading_reset_counter))
         if self._reset_counters is not None and counters != self._reset_counters:
             self._reset_seen_t = self.get_clock().now().nanoseconds * 1e-9
         self._reset_counters = counters
@@ -520,7 +522,8 @@ class Px4Drone(Node):
         health = (self._sensor_health_reasons(now)
                   if self.sensor_constraints_enable else [])
         health += flight_reasons(self._takeoff_gate.health[self.drone_id].snapshot(time.monotonic()),
-                                 require_rc=self._takeoff_gate.require_rc)
+                                 require_rc=self._takeoff_gate.require_rc,
+                                 sitl_ground_mag=self._takeoff_gate.sitl_ground_mag)
         d = safety_decision(
             now, self._safety_state, self._safety_reason,
             self._bad_since, self._hold_since,
@@ -675,7 +678,8 @@ class Px4Drone(Node):
             return False
         if self._resuming:
             return self._armed and all(not flight_reasons(acc.snapshot(now),
-                require_rc=self._takeoff_gate.require_rc) for acc in self._takeoff_gate.health.values())
+                require_rc=self._takeoff_gate.require_rc,
+                sitl_ground_mag=self._takeoff_gate.sitl_ground_mag) for acc in self._takeoff_gate.health.values())
         if now - self._approval_read_at >= 0.25:
             self._approval_error = read_approval(self._preflight_report,
                 require_gps=self._takeoff_gate.require_gps,require_rc=self._takeoff_gate.require_rc)

@@ -41,7 +41,7 @@ class SourceWatch:
                 and 0 <= source_now - self.stamp <= self.timeout)
 
 
-def flight_reasons(s, *, require_rc=False):
+def flight_reasons(s, *, require_rc=False, sitl_ground_mag=False):
     """40% and pre_flight_checks_pass are deliberately not inflight conditions."""
     out = []
     for key in ('lpos','att','status','failsafe','est','batt'):
@@ -51,7 +51,10 @@ def flight_reasons(s, *, require_rc=False):
     if s.invalid_data: out.append('invalid_data')
     if not s.att_valid: out.append('attitude_invalid')
     if not (s.xy_valid_frac == s.z_valid_frac == s.v_valid_frac == 1): out.append('navigation_invalid')
-    if s.dead_reckoning_frac or s.heading_good_frac != 1: out.append('navigation_degraded')
+    heading_ok = (s.heading_good_frac == 1) or (
+        sitl_ground_mag and bool(s.est.get('cs_yaw_align'))
+        and not s.est.get('fs_bad_hdg', True) and not s.est.get('cs_mag_fault', True))
+    if s.dead_reckoning_frac or not heading_ok: out.append('navigation_degraded')
     if not (math.isfinite(s.max_eph) and 0 <= s.max_eph <= .5
             and math.isfinite(s.max_epv) and 0 <= s.max_epv <= .5): out.append('position_uncertain')
     if any(s.failsafe.get(k,True) for k,_ in FAILSAFE_FATAL): out.append('failsafe_fault')

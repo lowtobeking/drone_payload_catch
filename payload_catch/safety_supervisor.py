@@ -21,7 +21,9 @@ class SafetySupervisor(Node):
     def __init__(self):
         super().__init__('safety_supervisor')
         self.declare_parameter('require_rc', True)
+        self.declare_parameter('sitl_ground_mag', False)
         self.require_rc = bool(self.get_parameter('require_rc').value)
+        self.sitl_ground_mag = bool(self.get_parameter('sitl_ground_mag').value)
         self.health = {i:HealthAccumulator() for i in (0,1)}
         self.status = {}; self.position = {}; self.landed = {}
         self.task = {}; self.task_watch = {i:SourceWatch() for i in (0,1)}
@@ -99,7 +101,7 @@ class SafetySupervisor(Node):
             if self.released or self.land_targets or any(self.action[i] in ('kill','manual') for i in ids):
                 self.get_logger().error('RESUME DENIED: released/landing/RC takeover; restart requires preflight')
                 return
-            if any(flight_reasons(self.health[i].snapshot(now),require_rc=self.require_rc)
+            if any(flight_reasons(self.health[i].snapshot(now),require_rc=self.require_rc,sitl_ground_mag=getattr(self,'sitl_ground_mag',False))
                    or not self.task_watch[i].fresh(time.time(),now)
                    or self.task.get(i,{}).get('sources_ready') is not True
                    or self.task.get(i,{}).get('released') is True for i in (0,1)):
@@ -144,7 +146,7 @@ class SafetySupervisor(Node):
         armed={i:i in self.status and self.status[i][1].arming_state==2 for i in (0,1)}
         landed={i:i in self.landed and now-self.landed[i][0] <= 2 and self.landed[i][1]
                 and status_fresh[i] and not armed[i] for i in (0,1)}
-        healthy={i:not flight_reasons(snaps[i],require_rc=self.require_rc) for i in (0,1)}
+        healthy={i:not flight_reasons(snaps[i],require_rc=self.require_rc,sitl_ground_mag=getattr(self,'sitl_ground_mag',False)) for i in (0,1)}
         tasks={i:self.task_watch[i].fresh(wall,now) for i in (0,1)}
         for i in (0,1):
             nav=self.status[i][1].nav_state if status_fresh[i] else None

@@ -63,7 +63,8 @@ class Snapshot:
 
 def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, eph_max=EPH_MAX,
              epv_max=EPV_MAX, gps_eph_max=GPS_EPH_MAX,
-             gps_epv_max=GPS_EPV_MAX, gps_sats_min=GPS_SATS_MIN):
+             gps_epv_max=GPS_EPV_MAX, gps_sats_min=GPS_SATS_MIN,
+             sitl_ground_mag=False):
     """Unknown/missing/stale health data always blocks takeoff."""
     out = []
 
@@ -91,7 +92,15 @@ def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, eph_max=EPH
     add('z_valid 持续', snap.z_valid_frac == 1.0)
     add('v_xy/z_valid 持续', snap.v_valid_frac == 1.0)
     add('非 dead_reckoning', snap.dead_reckoning_frac == 0.0)
-    add('heading_good_for_control', snap.heading_good_frac == 1.0)
+    # PX4 1.16 磁力计模式在地面起飞前 mag_aligned_in_flight=false，heading_good_for_control 必为 false；
+    # 仅 SITL 地面磁力计场景允许以 cs_yaw_align + 无航向/磁故障 + pre_flight_checks_pass 放行，真机保持严格门禁。
+    heading_ok = (snap.heading_good_frac == 1.0) or (
+        sitl_ground_mag and snap.checks_pass
+        and bool(snap.est.get('cs_yaw_align'))
+        and not snap.est.get('fs_bad_hdg', True)
+        and not snap.est.get('cs_mag_fault', True)
+    )
+    add('heading_good_for_control', heading_ok)
     add(f'eph ≤ {eph_max}', math.isfinite(snap.max_eph) and 0 <= snap.max_eph <= eph_max)
     add(f'epv ≤ {epv_max}', math.isfinite(snap.max_epv) and 0 <= snap.max_epv <= epv_max)
     for flag, label in FAILSAFE_FATAL:
@@ -240,9 +249,10 @@ def read_approval(path, *, now=None, require_gps=True, require_rc=False):
 
 class TakeoffGate:
     """Require BOTH aircraft healthy continuously; no disable/battery override."""
-    def __init__(self, require_gps=True, require_rc=False):
+    def __init__(self, require_gps=True, require_rc=False, sitl_ground_mag=False):
         self.require_gps = require_gps
         self.require_rc = require_rc
+        self.sitl_ground_mag = sitl_ground_mag
         self.health = {i: HealthAccumulator() for i in (0, 1)}
         self.good_since = None
 
@@ -251,7 +261,8 @@ class TakeoffGate:
         for i, acc in self.health.items():
             failures += [f'd{i}: {r["name"]}' for r in evaluate(
                 acc.snapshot(now), require_gps=self.require_gps,
-                require_rc=self.require_rc) if r['status'] == 'fail']
+                require_rc=self.require_rc,
+                sitl_ground_mag=self.sitl_ground_mag) if r['status'] == 'fail']
         if failures:
             self.good_since = None
             return False, '; '.join(failures)

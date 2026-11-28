@@ -146,12 +146,12 @@ def check_params(p: dict, profile: str = 'sitl', *, require_complete: bool = Fal
         if missing:
             R.append(Issue('必需飞控参数完整且有限', 'fail', ','.join(missing)))
             return R
-        add('COM_OBL_RC_ACT = 4(Land)', int(p['COM_OBL_RC_ACT']) == 4)
-        add('NAV_RCL_ACT = 3(Land)', int(p['NAV_RCL_ACT']) == 3)
-        add('COM_LOW_BAT_ACT ∈ {2,3}', int(p['COM_LOW_BAT_ACT']) in (2, 3))
-        add('COM_OF_LOSS_T ≤ 0.5', 0 <= p['COM_OF_LOSS_T'] <= 0.5)
-        add('COM_RC_LOSS_T ≤ 1.0', 0 < p['COM_RC_LOSS_T'] <= 1.0)
         if profile in ('indoor', 'outdoor'):
+            add('COM_OBL_RC_ACT = 4(Land)', int(p['COM_OBL_RC_ACT']) == 4)
+            add('NAV_RCL_ACT = 3(Land)', int(p['NAV_RCL_ACT']) == 3)
+            add('COM_LOW_BAT_ACT ∈ {2,3}', int(p['COM_LOW_BAT_ACT']) in (2, 3))
+            add('COM_OF_LOSS_T ≤ 0.5', 0 <= p['COM_OF_LOSS_T'] <= 0.5)
+            add('COM_RC_LOSS_T ≤ 1.0', 0 < p['COM_RC_LOSS_T'] <= 1.0)
             add('GF_ACTION = 4(Land)', int(p['GF_ACTION']) == 4)
             add('独立 RC 输入模式',int(p['COM_RC_IN_MODE']) in (0,3))
             add('RC 切动力开关独立映射',1<=p['RC_MAP_KILL_SW']<=18

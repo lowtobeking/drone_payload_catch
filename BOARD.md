@@ -37,7 +37,7 @@
 * [x] `payload_catch/b_node.py` + `config/catch_scenarios.yaml`：已接入 `ellipsoid_cbf` + 6 平面室内围栏、无动捕载荷纯弹道+均值消偏拦截（`blind_ballistic_intercept` + `aero_calib_file`）、`RELEASED` 超时熔断、先验质量整定温和下潜与触网导纳前馈，并新增 `M7_paper_cylinder_net` 场景。
 * [x] `launch/catch_real_launch.py` & `tools/test_telemetry_bridge_and_launch.py`（S5 软件侧提前对齐）：已接入 `paper_mode:=true` 双链路物理隔离启动（自动拉起 `telemetry_bridge`、B 机禁用跨机 `relnav_node`、透传 `ellipsoid_cbf` / `blind_ballistic_intercept` / `a_dive=1.6` / `aero_calib_file`），同时 100% 兼容既有 `check_fleet_launch.py` 与 `check_servo_launch.py` 安全门禁；全仓离线自检 **52/52 PASS**。
 * [x] `tools/sim_baselines/run_paper_comparison.py` & `tools/sim_baselines/generate_paper_sim_assets.py` & `tools/test_paper_algorithms.py`（新增）：已补齐 3 组外部对比基线、全维度蒙特卡洛扫参、4 组期刊级论文图表（`report/paper_figures/fig_sim_*.{png,pdf}`）与汇总表（`report/paper_sim_tables.md`）。
-* [x] `launch/catch_stack_launch.py` & `run_m6_sitl.sh`：已接入 `MODE=paper` 论文全特性预设（椭球预测 CBF、纯弹道盲接、自适应间距与温和下潜，全仓 50/50 离线自检通过）；注：本机 PX4 SITL 冒烟阶段 EKF 与 Gazebo 正常就绪，起飞门禁如实拦截 `heading_good_for_control` 与 `18570/18571` MAVLink 参数读取端口，待排查本机 SITL 参数端口配置。
+* [x] `launch/catch_stack_launch.py` & `run_m6_sitl.sh`（**S1 已完成验收**）：已接入 `MODE=paper` 论文全特性预设并修复 SITL 地面磁力计 `heading_good_for_control`、18570/18571 参数丢包重传与 `preflight_check.py` 解析 bug；`MODE=paper bash run_m6_sitl.sh 70` 完整跑通 `STACK CAPTURED`（`horiz=0.036 m`，`rel_v=3.085 m/s`，`min_relA=1.601 m`，零 `failsafe`），全仓离线自检 **52/52 PASS**。
 * [x] `docs/paper_draft/manuscript_cn.md` & `docs/paper_draft/manuscript_ieee.tex/pdf`（已精修并重编 11 页出版级 PDF）：已完成中英文完整期刊投稿初稿（含 T1–T4 完整数学证明、21 篇真实参考文献、实跑仿真主表与 5 组出版级矢量图含新增系统架构总图 `fig_system_architecture.{png,pdf}` + 4 组独立跨双栏仿真图 `Fig. 2–5`）；已补强 $100\text{ g}$ 轻载下洗流消偏定量对比与相对撞击速度/满载净空口径，消除图表漂移与孤儿尾页，实现 **`0 Errors / 0 Warnings / 0 Overfull / 0 Undef`**，仅留实飞数据与作者信息占位框待 Phase 1–3 实测回填。
 * [x] `tools/bench_servo_latency.py` & `tools/bench_telemetry_radio.py` & `tools/fit_aero_table.py` & `tools/test_bench_calibration.py`（新增，S2 完成）：已就绪论文实验一地面台架自动化标定与 Fig. 3 矢量出图工具链，同时在 `coord_cert.AeroCalibrationTable` 补齐 JSON/YAML `from_file`/`save` 序列化接口；三脚本 `--mock` 预览产出归档于 `report/bench_mock/`，全仓离线自检 **51/51 PASS**。
 * [ ] `config/payload_servo.yaml` & `config/mocap_{a,b}.solo_flight.yaml`：待 180° 位置舵机机械爪与锥底软网实机装机后，回填实测舵机延迟 $\bar{\tau}_{\text{servo}}$、`sensor` 微动开关配置及网口杆臂 $\mathbf{r}_{\text{net}}$。
@@ -47,6 +47,5 @@
 
 ## 4. 近期下一步（Next Actions）
 
-1. **硬件装机与地面台架标定（Phase 1，直接产出实飞 Fig. 3）**：完成 180° 位置舵机机械爪 + 微动开关装机测延迟、锥底松弛软网支架满载桨叶净空复核（$\ge 5\text{ cm}$）、网口杆臂 $\mathbf{r}_{\text{net}}$ 测量与 USB-TTL 44 B 数传原生延迟测试。
+1. **硬件装机与地面台架标定（Phase 1，直接产出实飞 Fig. 3）**：沿用原有实机工程配置推进地面台架实测（舵机延迟 `bench_servo_latency.py` 与 USB-TTL 44 B 数传原生延迟 `bench_telemetry_radio.py`），核验双机 Wi-Fi 动捕隔离与 Chrony 对时。
 2. **单机到双机实飞刷数据（Phase 2–3）**：完成单机 B 接载与单机 A 辨识/脱离标定后，在 $100\text{--}300\text{ g}$ 同外观圆柱段跑齐全部实飞消融、外部基线与盲测，直接回填进 `docs/paper_draft/` 占位框即可投稿。
-3. **（可选）修复本机 SITL 参数端口**：排查本机 `18570/18571` MAVLink 参数端口与 `heading_good_for_control` 后，可一键跑通 `MODE=paper bash run_m6_sitl.sh 65` 完整 Gazebo 飞行动画。

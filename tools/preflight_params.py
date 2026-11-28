@@ -31,6 +31,11 @@ def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
     except ImportError as e:                                   # noqa: F841
         raise RuntimeError('未安装 pymavlink（pip install pymavlink）') from e
     m = mavutil.mavlink_connection(conn)
+    try:
+        import socket
+        m.port.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
+    except Exception:
+        pass
     # 主动发 GCS 心跳，让 PX4 学到本客户端地址（udpout 场景必需）
     deadline = time.time() + 10.0
     hb = None
@@ -41,29 +46,40 @@ def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
         if hb is not None:
             break
     if hb is None:
-        raise RuntimeError(f'{conn} 上 10s 内无心跳（端口/实例对不对？）')
-    if system_id is not None and hb.get_srcSystem() != system_id:
         m.close()
-        raise RuntimeError(f'飞控身份错误：期望 {system_id}，收到 {hb.get_srcSystem()}')
-    m.mav.param_request_list_send(m.target_system, m.target_component)
+        raise RuntimeError(f'{conn} 上 10s 内无心跳（端口/实例对不对？）')
+    src_sys, src_comp = hb.get_srcSystem(), hb.get_srcComponent()
+    if system_id is not None and src_sys != system_id:
+        m.close()
+        raise RuntimeError(f'飞控身份错误：期望 {system_id}，收到 {src_sys}')
+    m.mav.param_request_list_send(src_sys, src_comp)
     out: dict = {}
     indices = set()
     expected = None
     t0 = last = time.time()
+    retries = 0
     while time.time() - t0 < timeout:
-        msg = m.recv_match(type='PARAM_VALUE', blocking=True, timeout=1.0)
+        msg = m.recv_match(type='PARAM_VALUE', blocking=True, timeout=0.5)
         if msg is not None:
-            if msg.get_srcSystem() != m.target_system or msg.get_srcComponent() != m.target_component:
+            if msg.get_srcSystem() != src_sys or msg.get_srcComponent() != src_comp:
                 continue
             if expected is not None and expected != msg.param_count:
                 m.close()
                 raise RuntimeError('参数数量在读取过程中变化，拒绝使用不一致快照')
             expected = msg.param_count
-            indices.add(msg.param_index)
-            out[msg.param_id.strip('\x00')] = float(msg.param_value)
+            if 0 <= msg.param_index < expected:
+                indices.add(msg.param_index)
+                out[msg.param_id.strip('\x00')] = float(msg.param_value)
             last = time.time()
-            if expected > 0 and indices == set(range(expected)):
+            if expected > 0 and len(indices) == expected:
                 break
+        elif expected and len(indices) < expected and (time.time() - last) > 0.6 and retries < 6:
+            # 标准 MAVLink 补发丢失索引，防止 localhost/无线 UDP 突发丢包导致误判
+            missing = sorted(set(range(expected)) - indices)
+            for idx in missing[:40]:
+                m.mav.param_request_read_send(src_sys, src_comp, b'', idx)
+            retries += 1
+            last = time.time()
         elif out and (time.time() - last) > idle:
             break                                              # 空闲即认为收完
     m.close()

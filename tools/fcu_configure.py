@@ -89,7 +89,15 @@ def main(argv=None) -> int:
         print('❌ 未安装 pymavlink')
         return 2
     m = mavutil.mavlink_connection(args.mavlink)
-    if m.wait_heartbeat(timeout=10) is None:
+    deadline = time.time() + 10.0
+    hb = None
+    while time.time() < deadline:
+        m.mav.heartbeat_send(mavutil.mavlink.MAV_TYPE_GCS,
+                             mavutil.mavlink.MAV_AUTOPILOT_INVALID, 0, 0, 0, 0)
+        hb = m.recv_match(type='HEARTBEAT', blocking=True, timeout=1.0)
+        if hb is not None:
+            break
+    if hb is None:
         print(f'❌ {args.mavlink} 上无心跳')
         return 2
     print(f'=== APPLY（{args.mavlink}）===')
