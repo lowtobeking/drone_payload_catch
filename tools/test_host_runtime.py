@@ -87,5 +87,32 @@ class HostRuntimeTests(unittest.TestCase):
         d=copy.deepcopy(self.d);d['px4_msgs_setup']='/tmp/a $(touch unsafe)/setup.bash'
         self.assertIn("PX4_MSGS_SETUP='/tmp/a $(touch unsafe)/setup.bash'",environment_text(d,'profile.yaml'))
 
+    def test_usb_serial_transport_profile_for_b_drone(self):
+        import tempfile, yaml
+        d=dict(schema=1,ownership='existing',role='b',hostname='nvidia-desktop',system_id=2,domain_id=0,
+            transport='usb_serial',require_battery=False,
+            px4_msgs_setup='/home/nvidia/ros2_ws/install/setup.bash',
+            px4_msgs_source='/home/nvidia/ros2_ws/src/px4_msgs',
+            px4_msgs_commit='392e831c1f659429ca83902e66820d7094591410',
+            network=dict(mesh_ip='192.168.1.103'),
+            agent=dict(unit='microxrce-agent.service',executable='/usr/local/bin/MicroXRCEAgent',
+                device='/dev/ttyACM0',baud=921600),
+            relay=dict(unit='payload-catch-mav-relay.service',enabled=False))
+        with tempfile.TemporaryDirectory() as td:
+            p=Path(td)/'b.yaml'
+            p.write_text(yaml.safe_dump(d),encoding='utf-8')
+            loaded=load_profile(p)
+        s=dict(hostname='nvidia-desktop',overlay_exists=True,px4_msgs_commit=d['px4_msgs_commit'],
+            px4_msgs_clean=True,environment_domain='0',environment_rmw='rmw_fastrtps_cpp',ros_localhost_only='0',
+            interfaces={'enx00e04c6807a3':['192.168.1.103']},agent_device_exists=True,agent_pids=[995],
+            agent=dict(pid=995,active='active',enabled='enabled',
+                argv=['/usr/local/bin/MicroXRCEAgent','serial','--dev','/dev/ttyACM0','-b','921600'],
+                environment={'ROS_DOMAIN_ID':'0','RMW_IMPLEMENTATION':'rmw_fastrtps_cpp'}),
+            relay=dict(active='inactive',enabled='disabled'))
+        self.assertEqual(validate_observed(loaded,s),[])
+        for mutation in ({'agent_device_exists':False},{'relay':dict(active='active',enabled='enabled')}):
+            bad=copy.deepcopy(s);bad.update(mutation)
+            self.assertTrue(validate_observed(loaded,bad))
+
 
 if __name__=='__main__':unittest.main()

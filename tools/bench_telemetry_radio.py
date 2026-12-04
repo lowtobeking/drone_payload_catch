@@ -360,6 +360,83 @@ def run_udp_loopback_bench(
     return records, n_frames, rx_valid, bad_crc
 
 
+def run_udp_peer_bench(
+    mode: str,
+    bind_host: str = '0.0.0.0',
+    local_port: int = 15001,
+    peer_host: str = '127.0.0.1',
+    peer_port: int = 15001,
+    duration_s: float = 60.0,
+    rate_hz: float = 20.0,
+) -> Tuple[List[Dict[str, Any]], int, int, int]:
+    """跨机点对点 UDP（如 USB Mesh 数传电台）44 B 协议单向延迟与丢包实测。"""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind((bind_host, int(local_port)))
+    sock.settimeout(0.05)
+
+    dt = 1.0 / max(1.0, float(rate_hz))
+    rx = tc.IdempotentReceiver(max_age_s=5.0)
+    records: List[Dict[str, Any]] = []
+    tx_n = 0
+    rx_valid = 0
+    bad_crc = 0
+
+    t_start = time.monotonic()
+    t_end = t_start + max(1.0, float(duration_s))
+    next_tx = t_start
+
+    try:
+        if mode == 'udp-tx':
+            while True:
+                now_mono = time.monotonic()
+                if now_mono >= t_end:
+                    break
+                if now_mono >= next_tx:
+                    tx_n += 1
+                    t_send = time.time()
+                    pkt = tc.TelemetryPacket(
+                        seq_id=tx_n & 0xFFFF,
+                        msg_type=tc.MSG_STATE,
+                        phase_code=1,
+                        t_send=t_send,
+                        pos_ned=(0.0, 0.0, -3.25),
+                        vel_ned=(1.0, 0.0, 0.0),
+                        m_hat_kg=0.20,
+                    )
+                    sock.sendto(tc.encode_packet(pkt), (peer_host, int(peer_port)))
+                    next_tx += dt
+                else:
+                    time.sleep(min(0.005, next_tx - now_mono))
+        elif mode == 'udp-rx':
+            rx_deadline = t_end
+            while time.monotonic() < rx_deadline:
+                try:
+                    data, _ = sock.recvfrom(256)
+                except socket.timeout:
+                    continue
+                t_recv = time.time()
+                dec, age, _ = rx.receive(data, t_recv)
+                if dec is not None:
+                    rx_valid += 1
+                    records.append({
+                        'seq_id': dec.seq_id,
+                        'msg_type': dec.msg_type,
+                        't_send_s': dec.t_send,
+                        't_recv_s': t_recv,
+                        'latency_s': age,
+                    })
+                else:
+                    bad_crc += 1
+    finally:
+        sock.close()
+
+    if mode == 'udp-rx' and records:
+        seqs = [int(r['seq_id']) for r in records]
+        tx_n = max(len(records), (max(seqs) - min(seqs) + 1) & 0xFFFF)
+    return records, tx_n, rx_valid, bad_crc
+
+
 def run_serial_bench(
     mode: str,
     port: str,
@@ -553,11 +630,15 @@ def build_arg_parser() -> argparse.ArgumentParser:
         description='44 B 点对点数传原生延迟与 K=1/3/5 丢包冗余台架标定脚本',
     )
     p.add_argument('--mock', action='store_true', help='离线自测模式（不打开串口，用真实 44 B 编解码模拟空口）')
-    p.add_argument('--mode', choices=('udp-loopback', 'serial-tx', 'serial-rx', 'serial-loopback'),
+    p.add_argument('--mode', choices=('udp-loopback', 'udp-tx', 'udp-rx', 'serial-tx', 'serial-rx', 'serial-loopback'),
                    default='udp-loopback', help='实测或回环传输模式（与 --mock / --input-csv 互斥）')
     p.add_argument('--input-csv', type=Path, default=None, help='离线重算历史数传帧日志 CSV')
     p.add_argument('--port', type=str, default='/dev/ttyUSB0', help='USB-TTL 串口设备路径')
     p.add_argument('--baud', type=int, default=115200, help='串口波特率（论文标准 115200）')
+    p.add_argument('--bind-host', type=str, default='0.0.0.0', help='UDP 模式本机绑定 IP（如 Mesh 网卡 IP）')
+    p.add_argument('--local-port', type=int, default=15001, help='UDP 模式本机端口')
+    p.add_argument('--peer-host', type=str, default='127.0.0.1', help='UDP 发送模式对端 IP（如 B 机 Mesh IP）')
+    p.add_argument('--peer-port', type=int, default=15001, help='UDP 发送模式对端端口')
     p.add_argument('--duration-s', type=float, default=60.0, help='测试时长 (s)，论文建议静置 300 s')
     p.add_argument('--rate-hz', type=float, default=20.0, help='发送频率 (Hz)，论文标准 15–20 Hz')
     p.add_argument('--tau-servo-mean-s', type=float, default=0.06, help='用于核算 release_lead 的舵机平均延迟 (s)')
@@ -600,6 +681,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default_fig = ROOT / 'report' / 'bench_mock' / 'fig_bench_radio_udp'
         default_csv = None
         chrony_ms = probe_chrony_offset_ms()
+    elif args.mode in ('udp-tx', 'udp-rx'):
+        records, tx_n, rx_valid, bad_crc = run_udp_peer_bench(
+            mode=args.mode,
+            bind_host=args.bind_host,
+            local_port=args.local_port,
+            peer_host=args.peer_host,
+            peer_port=args.peer_port,
+            duration_s=args.duration_s,
+            rate_hz=args.rate_hz,
+        )
+        run_label = args.mode
+        default_json = ROOT / 'report' / 'calib_radio.json'
+        default_fig = ROOT / 'report' / 'paper_figures' / 'fig_real_radio_latency'
+        default_csv = ROOT / 'report' / 'calib_radio_raw.csv'
+        chrony_ms = probe_chrony_offset_ms()
     else:
         records, tx_n, rx_valid, bad_crc = run_serial_bench(
             mode=args.mode,
@@ -614,8 +710,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         default_csv = ROOT / 'report' / 'calib_radio_raw.csv'
         chrony_ms = probe_chrony_offset_ms()
 
-    if args.mode == 'serial-tx' and not is_mock and args.input_csv is None:
-        print(f'✅ 串口发送端完成：已发送 {tx_n} 帧 44 B 数据 ({args.port}@{args.baud}, {args.rate_hz:.1f} Hz)')
+    if args.mode in ('serial-tx', 'udp-tx') and not is_mock and args.input_csv is None:
+        ep = f'{args.port}@{args.baud}' if args.mode == 'serial-tx' else f'{args.bind_host}:{args.local_port}->{args.peer_host}:{args.peer_port}'
+        print(f'✅ 发送端完成：已发送 {tx_n} 帧 44 B 数据 ({ep}, {args.rate_hz:.1f} Hz)')
         return 0
 
     latencies = [float(r['latency_s']) for r in records]

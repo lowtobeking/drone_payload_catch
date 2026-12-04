@@ -17,12 +17,12 @@
 
 | 标定项 | 论文目标 / 推荐范围 | 当前实测值 | 状态 |
 | :--- | :--- | :--- | :---: |
-| **A 机释放机构（180° 位置舵机机械爪）** | $\bar{\tau}_{\text{servo}} < 0.10\text{ s}$，无单边刮蹭 + 微动开关硬中断 | 待换装并实测（旧为 360° 连续舵机 1.5 s） | ⏳ |
-| **B 机接收机构（顶部支架 + 锥底软网）** | 开口 $30\text{--}50\text{ cm}$，下垂 $10\text{--}18\text{ cm}$，满载距桨 $\ge 5\text{ cm}$ | 待制作与满载净空实测 | ⏳ |
-| **同外观变配重短粗圆柱载荷** | 直径 $\approx 6\text{ cm}$，高 $6\text{--}8\text{ cm}$，$100/200/300\text{ g}$（可选 $400/500\text{ g}$） | 待制作与称重 | ⏳ |
-| **B 机网口杆臂 $\mathbf{r}_{\text{net}}$** | 动捕刚体原点 $\to$ 网口中心精确三维偏置 | 占位 `-0.16 m`（待实测更新） | ⏳ |
-| **Wi-Fi 动捕单播隔离 + Chrony 对时** | 仅私有自定位，帧率抖动 $<2\text{ Hz}$，$|\Delta t_{\text{clk}}| < 1\text{ ms}$ | A/B 单机已通，待核验双机并发与 Chrony | 🟡 |
-| **44 B 点对点数传原生延迟 $d_{\max}$** | $115200\text{ bps}$，$15\text{--}20\text{ Hz}$，静置丢包 $<2\%$ | 待测直方图与 99% 分位上界 | ⏳ |
+| **A 机释放机构（360° 连续舵机机械爪，按实机硬件）** | 实机沿用 Pin 33 360° 连续舵机（`1700 us`、`timed` 模式），C2 闭式提前量显式吸收实测 $\bar{\tau}_{\text{servo}}$ | 待动捕台架实测 $\ge 30$ 次脱扣均值与抖动（`report/calib_servo.json`） | 🟡 |
+| **B 机接收机构（顶部支架 + 锥底软网）** | 开口 $30\text{--}50\text{ cm}$，下垂 $10\text{--}18\text{ cm}$，满载距桨 $\ge 5\text{ cm}$ | 实测：网口直径 `50 cm`（$r=0.25\text{ m}$）、网深 `8 cm`、网底距飞控 `19 cm`（网口上沿距飞控 `27 cm`，净空充裕）；**高处手抛 10/10 验收通过** | ✅ |
+| **变配重短粗载荷（尺寸近似一致）** | 近似圆柱/块状（直径 $\approx 6\text{ cm}$，高 $6\text{--}8\text{ cm}$），$100/200/300\text{ g}$（可选 $400/500\text{ g}$） | 待确认实称质量 | ⏳ |
+| **B 机网口杆臂 $\mathbf{r}_{\text{net}}$** | 动捕刚体原点 $\to$ 网口中心精确三维偏置 | 实测回填：动捕≈飞控 `[0, 0, 0]`；网口中心 `net_lever_arm_ned = [0, 0, -0.27] m`（正上方，网底 `-0.19 m`） | ✅ |
+| **Wi-Fi 动捕单播隔离 + Chrony 对时** | 仅私有自定位，帧率抖动 $<2\text{ Hz}$，$|\Delta t_{\text{clk}}| < 1\text{ ms}$ | 双机已通：A（`192.168.1.7/101`，`planeA`）与 B（`192.168.1.4/103`，`planeB`）并发稳定；A/B 双机 `payload-catch-dds-isolate.service` 已 `enabled+active` 持久化屏蔽 `wlP1p1s0`/`enx+` UDP `7400:7600`；B→A 局域网 `chrony` 对时 `System time=0.018 ms / RMS=0.059 ms`（$<1\text{ ms}$） | ✅ |
+| **44 B 点对点数传原生延迟 $d_{\max}$** | $115200\text{ bps}$，$15\text{--}20\text{ Hz}$，静置丢包 $<2\%$ | **实测达标（USB Mesh 电台 `192.168.1.101→103`，300 s @ 20 Hz）**：`6000/6000` 帧（丢包 `0.00%`，`bad_crc=0`），`mean=0.85 ms`、`median=0.49 ms`、`P95=2.35 ms`、`P99 (d_max)=3.67 ms`、`max=10.24 ms`，闭式提前量核算通过（`report/calib_radio.json` & `fig_real_radio_latency.{png,pdf}`） | ✅ |
 | **下洗流均值 $\boldsymbol{\mu}_{\text{aero}}$ 与方差 $\sigma_{\text{aero}}$** | $100/200/300\text{ g} \times v_A$ 动捕实测标定表 | 待 Phase 2 采集 | ⏳ |
 
 ---

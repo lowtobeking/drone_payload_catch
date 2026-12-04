@@ -61,6 +61,8 @@
 
 ### Stage 4：实验室硬件改机与地面台架标定（Phase 1，当前最高优先级）
 
+> **理论与仿真封顶声明（2026-11-29 审校确认）**：截至当前进度，**论文理论体系（C1–C5 架构、定理 T1–T4 完整数学证明与边界数值校验）、核心纯算法库、两层仿真验证（7 方法蒙特卡洛基准 + PX4-1.16/Gazebo 物理闭环）以及中英文投稿初稿（`manuscript_cn.md` & 11 页零警告 `manuscript_ieee.pdf`）均已 100% 完善封顶**。当前**无需再补充或修改任何理论公式**，全部剩余工作均为**硬件台架标定与分步实飞实验（S3–S12）**。
+
 #### [x] S2：编写地面台架自动化标定脚本（AI 可直接先行完成！）
 * **目标**：在装机上电前，准备好一键采集论文“实验一”真实数据并直接绘制 Fig. 3 矢量图的工具脚本。
 * **已完成交付**：
@@ -81,6 +83,11 @@
 * **硬性验收标准（DoD）**：手抛高处入网 10/10 不弹飞且能滚回网心；满载压底桨叶净空 $\ge 5\text{ cm}$；配置文件更新并通过 `test_config.py` / `test_mocap_odometry.py`。
 
 #### [ ] S4：双链路物理隔离与地面台架标定数据采集（产出论文实验一真值）
+* **已完成预备（双机并发隔离、Chrony 与串口基建全部打通）**：
+  - **双机 Wi-Fi 动捕私有隔离 + 并发**：A 机（`192.168.1.7/101`，序列号 `1612425621719`，`planeA`）与 B 机（`192.168.1.4/103`，序列号 `1612425620180`，`planeB`）并发稳定转发至各自飞控；已在两机 Wi-Fi/Mesh 网卡用 `iptables` 屏蔽 UDP `7400:7600`，实测零跨机 ROS2 DDS 话题泄露；
+  - **双机 Chrony 对时**：B 机作局域网主时钟（`192.168.1.103`），A 机锁定 B 机实测 `System time = 0.088 ms`、`RMS offset = 0.322 ms`（$< 1\text{ ms}$）；
+  - **44 B 点对点数传 5 分钟真实标定已完成（`report/calib_radio.json`）**：通过双机 USB Mesh 电台（`192.168.1.101:15002 → 192.168.1.103:15001`，路由实测严格走 `enx*` 网卡不经 Wi-Fi）完成 `300 s @ 20 Hz = 6000 帧` 实测，收包 **`6000/6000`（丢包 `0.00%`，`bad_crc=0`）**，单向延迟 `mean = 0.85 ms`、`median = 0.49 ms`、`P95 = 2.35 ms`、**`P99 (d_max) = 3.67 ms`**、`max = 10.24 ms`，已产出 `report/calib_radio.json`、`report/calib_radio_raw.csv` 与 300 dpi 矢量图 `report/paper_figures/fig_real_radio_latency.{png,pdf}`；
+  - **S4 仅剩最后 1 项**：待 A 机装好 180° 位置舵机机械爪与微动开关后，运行 `bench_servo_latency.py` 采 $\ge 30$ 次脱扣延迟落盘 `report/calib_servo.json` 即可正式勾选完成 S4。
 * **用户实操项**（经用户现场授权运行）：
   1. 地面双机通电核验 Wi-Fi 动捕单播私有隔离（A 仅收 `planeA`、B 仅收 `planeB`）、`chronyc tracking` 偏移 $< 1\text{ ms}$；
   2. 运行 `tools/bench_servo_latency.py` 采 $\ge 30$ 次机械爪真实脱扣延迟；
@@ -88,12 +95,13 @@
 * **AI 职责**：解析实测日志，自动校验闭式提前量 $\text{release\_lead} > d_{\max} + \max(\bar{\tau}_{\text{servo}}, T_{\text{burst}}) + T_{\text{margin}}$，回填 `BOARD.md` 真值表与论文 `[实测数据占位框 1]`。
 * **硬性验收标准（DoD）**：`report/calib_servo.json` 与 `report/calib_radio.json` 落盘；数传静置丢包 $< 2\%$；`BOARD.md` 标定表更新完毕。
 
-#### [ ] S5：真机双机启动脚本与部署配置对齐（软件侧架构已提前对齐，待 S3/S4 实测参数回填收口）
-* **已完成软件预对齐**：
+#### [ ] S5：真机双机启动脚本与部署配置对齐（软件侧架构与双机真机全双工联调已完成，待 S4 舵机标定参数回填收口）
+* **已完成真机与软件对齐**：
   - `telemetry_codec.py` / `telemetry_bridge_node.py` 已补全 A↔B 全双工回传（`MSG_B_STATUS`/`MSG_B_EVENT`）、串口 CRC 滑动寻帧与 ROS 时钟统一；
   - `a_node.py` / `b_node.py` / `catch_stack_launch.py` 已接入 `aero_calib_file` 参数；
-  - `launch/catch_real_launch.py` 已接入 `paper_mode:=true` 双链路物理隔离启动（拉起 `telemetry_bridge`、B 机禁用跨机 `relnav_node`、透传全套论文参数），并通过 `tools/test_telemetry_bridge_and_launch.py`、`check_fleet_launch.py`、`check_servo_launch.py` 与 `run_checks.sh --quick`（**52/52 PASS**）。
-* **剩余 AI 职责**：待 S3/S4 实测落盘后，将实测 `calib_servo.json`、`calib_radio.json` 与 `net_lever_arm_ned` 写入真机部署配置并复验。
+  - `launch/catch_real_launch.py` 已接入 `paper_mode:=true` 双链路物理隔离启动（拉起 `telemetry_bridge`、B 机禁用跨机 `relnav_node`、透传全套论文参数），并通过 `tools/test_telemetry_bridge_and_launch.py`、`check_fleet_launch.py`、`check_servo_launch.py` 与 `run_checks.sh --quick`（**52/52 PASS**）；
+  - **2026-12-04 真机地面全链路验收通过**：A/B 双机已部署并启用开机自启 `payload-catch-dds-isolate.service`（持久化屏蔽 `wlP1p1s0`/`enx+` UDP `7400:7600`，同 `ROS_DOMAIN_ID=0` 零跨机话题泄露）；最新论文代码已同步并编译至 A/B 机 `~/payload_catch_paper_ws`；双机 `telemetry_bridge` 经 USB Mesh（`192.168.1.101:15002 ↔ 192.168.1.103:15001`）完成全双工实测（A→B `STATE/INTENT/COMMIT/RELEASED/ABORT` `rx=75, bad_crc=0, dup_event=36` 幂等去重；B→A `ready/caught` `rx=21, bad_crc=0, dropped=0`）；双机动捕→PX4 EKF2 视觉融合全 `valid=true`。
+* **剩余 AI 职责**：待 S4 360° 舵机台架实测 `calib_servo.json` 落盘后，将实测舵机延迟与 `calib_radio.json` / `net_lever_arm_ned` 一并写入真机参数预设并复验即可正式勾选 S5。
 * **硬性验收标准（DoD）**：隔离 ROS 启动测试通过，无跨机 Wi-Fi 话题泄露，离线自检 100% PASS，且已填入 S3/S4 实测参数。
 
 ---

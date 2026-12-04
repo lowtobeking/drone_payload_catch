@@ -62,9 +62,10 @@ def _extract_mocap_deque(buf, now, max_age=0.2):
 class BHealth:
     """Observe B PX4 telemetry (/px4_1/fmu) plus converted planeB and planeA mocap poses."""
 
-    def __init__(self, node, *, b_mocap_topic, a_mocap_topic, source_time=None, defer_sim_delivery=False):
+    def __init__(self, node, *, b_mocap_topic, a_mocap_topic, source_time=None, defer_sim_delivery=False, require_battery=True):
         self.source_time = source_time or time.time
         self.debug_node = node
+        self.require_battery = bool(require_battery)
         self.pending_sim = None
         if defer_sim_delivery:
             test_isolation()
@@ -154,11 +155,14 @@ class BHealth:
         b_ok, b_pos, b_vel, b_heading = _extract_mocap_deque(self.b_mocap, mono, max_age=0.2)
         a_ok, a_pos, _, _ = _extract_mocap_deque(self.a_mocap, mono, max_age=0.5)
 
+        source_keys = ("status", "lpos", "att", "failsafe", "est", "rc", "land") + (
+            ("batt",) if self.require_battery else ()
+        )
         telemetry = dict(
             status_fresh=fresh["status"],
             land_fresh=fresh["land"],
             identity_ok=fresh["status"] and get(status, "system_id", -1) == 2 and get(status, "component_id", -1) == 1,
-            source_ok=all(fresh[k] for k in ("status", "lpos", "att", "batt", "failsafe", "est", "rc", "land")),
+            source_ok=all(fresh[k] for k in source_keys),
             armed=get(status, "arming_state", -1) == 2,
             nav=get(status, "nav_state", -1),
             landed=get(land, "landed", False),
@@ -249,6 +253,7 @@ class BActionNode(SoloNode):
             a_mocap_topic=self.geometry.a_mocap_topic,
             source_time=self.source_time,
             defer_sim_delivery=defer_sim_delivery,
+            require_battery=self.cfg.require_battery,
         )
 
     def make_core(self, role):
@@ -361,7 +366,7 @@ class BActionNode(SoloNode):
         phase = self.peer.get("phase", "CHECK") if peer_fresh else "STALE"
         require_a = self.core.last_phase not in ("DEPART_TRANSLATE", "DEPART_SETTLE", "LAND_REQUESTED")
         health_errors = (
-            flight_reasons(snapshot, require_rc=True)
+            flight_reasons(snapshot, require_rc=True, require_battery=self.cfg.require_battery)
             + b_hardware_errors(telemetry, self.cfg, require_a_mocap=require_a)
             + self.graph_errors
         )

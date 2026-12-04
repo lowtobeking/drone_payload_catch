@@ -272,7 +272,7 @@ class BNode(Px4Drone):
         self.declare_parameter('m_hat_prior', 0.20)
         self.declare_parameter('admittance_soft_catch', True)
         self.declare_parameter('release_fuse_margin_s', 0.25)
-        self.declare_parameter('net_lever_arm_ned', [0.0, 0.0, -0.18])
+        self.declare_parameter('net_lever_arm_ned', [0.0, 0.0, -0.27])
         self.declare_parameter('aero_calib_file', '')
         self.ellipsoid_a = float(self.get_parameter('ellipsoid_a').value)
         self.ellipsoid_c = float(self.get_parameter('ellipsoid_c').value)

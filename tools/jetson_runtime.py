@@ -32,7 +32,9 @@ def observe(d):
             for a in link.get('addr_info',[]) if a.get('family')=='inet'] for link in addresses})
     s['px4_msgs_commit']=run(['git','-c','safe.directory='+d['px4_msgs_source'],'-C',d['px4_msgs_source'],'rev-parse','HEAD'])
     s['px4_msgs_clean']=not run(['git','-c','safe.directory='+d['px4_msgs_source'],'-C',d['px4_msgs_source'],'status','--porcelain'])
-    for kind in ('agent','relay'):
+    transport=d.get('transport','ethernet')
+    kinds=('agent',) if transport=='usb_serial' else ('agent','relay')
+    for kind in kinds:
         raw=run(['systemctl','show',d[kind]['unit'],'--property=ActiveState,UnitFileState,MainPID'])
         fields=dict(line.split('=',1) for line in raw.splitlines())
         pid=int(fields['MainPID']);p=Path('/proc')/str(pid)
@@ -43,6 +45,12 @@ def observe(d):
             row['environment']={k:env[k] for k in ('ROS_DOMAIN_ID','RMW_IMPLEMENTATION','MAV_RELAY_FC','LD_LIBRARY_PATH') if k in env}
         if kind=='relay':row['script_sha256']=fingerprint(d['relay']['script'])
         s[kind]=row
+    if transport=='usb_serial':
+        s['agent_device_exists']=Path(d['agent']['device']).exists()
+        if d.get('relay') is not None:
+            raw=run(['systemctl','show',d['relay']['unit'],'--property=ActiveState,UnitFileState'])
+            fields=dict(line.split('=',1) for line in raw.splitlines())
+            s['relay']=dict(active=fields['ActiveState'],enabled=fields['UnitFileState'])
     pids=[]
     for p in Path('/proc').iterdir():
         if not p.name.isdigit():continue
@@ -50,13 +58,16 @@ def observe(d):
         except OSError:continue
         if argv and Path(os.fsdecode(argv[0])).name=='MicroXRCEAgent':pids.append(int(p.name))
     s['agent_pids']=sorted(pids)
-    owners={str(d[k]['port']):set() for k in ('agent','relay')}
-    for line in run(['ss','-l','-u','-t','-n','-p']).splitlines()[1:]:
-        parts=line.split()
-        if len(parts)<5:continue
-        port=parts[4].rsplit(':',1)[-1]
-        if port in owners:owners[port].update(map(int,re.findall(r'pid=(\d+)',line)))
-    s['udp_owners']={k:sorted(v) for k,v in owners.items()}
+    if transport=='ethernet':
+        owners={str(d[k]['port']):set() for k in ('agent','relay')}
+        for line in run(['ss','-l','-u','-t','-n','-p']).splitlines()[1:]:
+            parts=line.split()
+            if len(parts)<5:continue
+            port=parts[4].rsplit(':',1)[-1]
+            if port in owners:owners[port].update(map(int,re.findall(r'pid=(\d+)',line)))
+        s['udp_owners']={k:sorted(v) for k,v in owners.items()}
+    else:
+        s['udp_owners']={}
     if d.get('ownership')=='managed':
         prefix=Path(d['managed_prefix'])
         files=[prefix,Path(d['agent']['executable']),Path(d['relay']['script']),
@@ -80,7 +91,13 @@ def ros_observe(d,seconds):
     from px4_msgs.msg import VehicleStatus,VehicleLocalPosition,VehicleAttitude,BatteryStatus
     from payload_catch.px4_iface import topic_for
     role_id=0 if d['role']=='a' else 1
-    samples={key:[] for key in ('status','position','attitude','battery')}
+    req_batt=d.get('require_battery',True)
+    subs=[('status',VehicleStatus,'vehicle_status_v1'),
+          ('position',VehicleLocalPosition,'vehicle_local_position'),
+          ('attitude',VehicleAttitude,'vehicle_attitude')]
+    if req_batt:
+        subs.append(('battery',BatteryStatus,'battery_status'))
+    samples={key:[] for key,_,_ in subs}
     rclpy.init();node=Node('jetson_runtime_readonly',enable_rosout=False,start_parameter_services=False)
     qos=QoSProfile(depth=10,reliability=ReliabilityPolicy.BEST_EFFORT,durability=DurabilityPolicy.VOLATILE)
     def receive(key,m):
@@ -88,9 +105,7 @@ def ros_observe(d,seconds):
         if key=='status':row.update(system_id=m.system_id,arming_state=m.arming_state)
         samples[key].append(row)
     try:
-        for key,cls,suffix in (('status',VehicleStatus,'vehicle_status_v1'),
-            ('position',VehicleLocalPosition,'vehicle_local_position'),('attitude',VehicleAttitude,'vehicle_attitude'),
-            ('battery',BatteryStatus,'battery_status')):
+        for key,cls,suffix in subs:
             node.create_subscription(cls,topic_for(role_id,'out/'+suffix),lambda m,k=key:receive(k,m),qos)
         deadline=time.monotonic()+seconds
         while time.monotonic()<deadline:rclpy.spin_once(node,timeout_sec=.05)

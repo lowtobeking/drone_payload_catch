@@ -131,7 +131,7 @@ def generate_launch_description(default_role='both'):
         'm_hat_prior': '0.20',
         'admittance_soft_catch': 'true',
         'release_fuse_margin_s': '0.25',
-        'net_lever_arm_ned': '[0.0, 0.0, -0.18]',
+        'net_lever_arm_ned': '[0.0, 0.0, -0.27]',
     }
     decls = [DeclareLaunchArgument(k, default_value=v) for k, v in args.items()]
 

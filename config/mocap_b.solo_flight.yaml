@@ -12,7 +12,7 @@ sensor: 1
 expected_system_id: 2
 expected_component_id: 1
 mounting_confirmed: false
-lever_arm_measured: false
+lever_arm_measured: true
 server_timing_verified: false
 tracking_loss_verified: false
 source_to_local_offset_us: null
@@ -55,7 +55,7 @@ transform:
   body_origin_in_marker_m:
   - 0.0
   - 0.0
-  - -0.16
+  - 0.0
 output_pose_frame: fixed_lab_navigation
 fixed_reference:
   id: aerolab_world_Y_X_minusZ_v1
@@ -68,4 +68,4 @@ fixed_reference:
 height_fusion: external_vision_reference
 height_origin: fixed_laboratory_marker_origin_not_agl
 flight_receive_time_acknowledged: true
-lever_arm_note: 'Placeholder -0.16 m copied from planeA; measure B FC offset from marker origin before flight.'
+lever_arm_note: 'Confirmed on B airframe: mocap marker origin coincides approx with FC origin [0, 0, 0].'

@@ -109,7 +109,10 @@ def b_parameter_issues(parameters, cfg):
     rows = [
         x.__dict__
         for x in check_params(
-            parameters, "outdoor" if cfg.gps else "indoor", require_complete=True
+            parameters,
+            "outdoor" if cfg.gps else "indoor",
+            require_complete=True,
+            require_battery=cfg.require_battery,
         )
     ]
     exact = dict(MAV_SYS_ID=2, CBRK_FLIGHTTERM=0)
@@ -210,6 +213,7 @@ def main():
                 node,
                 b_mocap_topic=geometry.b_mocap_topic,
                 a_mocap_topic=geometry.a_mocap_topic,
+                require_battery=cfg.require_battery,
             )
             deadline, good_since, live_errors = time.monotonic() + 8, None, ["no B telemetry"]
             while time.monotonic() < deadline:
@@ -236,7 +240,7 @@ def main():
             checked_at=time.time(),
             drone_ids=[1],
             system_id=2,
-            battery_min=0.4,
+            battery_min=0.4 if cfg.require_battery else 0.0,
             rc=True,
             gps=cfg.gps,
             release_allowed=False,

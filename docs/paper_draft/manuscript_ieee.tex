@@ -64,7 +64,7 @@
 % Abstract and Index Terms
 % ============================================================================
 \begin{abstract}
-Autonomous mid-air payload handoff between cooperative quadrotors breaks the endurance--payload trade-off of single-vehicle operations, yet free-fall transfer of visually identical variable-mass payloads ($100\text{--}300\text{ g}$ nominal, up to $500\text{ g}$) over a bandwidth-limited, delayed, and lossy inter-UAV radio link faces four coupled bottlenecks: downwash statistical bias, communication--actuation desynchronization, abrupt bidirectional mass transients, and implicit alignment deadlock in delay-compensated spherical Control Barrier Functions (CBFs). We propose a physically isolated, formally certifiable dual-quadrotor handoff framework (C1--C5). Private 5~GHz Wi-Fi motion-capture self-localization is strictly decoupled from a 44-byte point-to-point serial radio link (the sole inter-UAV channel) featuring $K{=}5$ event burst redundancy, idempotent \texttt{seq\_id} deduplication, a 180$^\circ$ servo gripper with microswitch interrupt, and a self-centering slack conical soft net. Theoretically, we: (1) orthogonally decompose downwash drift into deterministic bias and zero-mean variance to formulate a Neyman--Pearson optimal Rice/Marcum-Q release certificate (Theorem~\ref{thm:rice}); (2) establish a carrier-authoritative state machine absorbing servo and burst latencies with bilateral abort/timeout fail-safes; (3) combine online forgetting-factor RLS mass identification, aero-debiased intent sharing, and weight-loss forward-pitched escape; (4) introduce mass-adaptive spacing $\Delta z(\hat{m}_p)\in[1.35,1.55]\text{ m}$ and gentle compliant diving ($a_{\text{dive}}{=}1.6\text{ m/s}^2$, $z_{B0}{=}1.80\text{ m}$); and (5) derive a velocity-predicted, axis-decoupled ellipsoidal delay-robust CBF with closed-form tightening $\Delta_h(\rho_E){=}2\rho_E{+}\rho_E^2$ and analytic projection (Theorems~\ref{thm:cbf_tight}--\ref{thm:closed_loop}). Across a seven-method benchmark ($d\in[0.05,0.25]\text{ s}$), our framework sustains $100.0\%$ catch rate (vs.\ $40.0\%$ for state-only/PID at $d{=}0.20\text{ s}$), cuts alignment push-down to $0.002\text{ m}$ without barrier breaches, achieves $2.7\text{--}4.0\text{ g}$ RLS mass RMSE in $0.5\text{ s}$, preserves $z_{B,\min}{=}0.81\text{ m}$ clearance at $500\text{ g}$, and delivers $100\%$ event reliability under $30\%$ packet loss.
+Autonomous mid-air payload handoff between cooperative quadrotors extends multi-stage mission endurance, yet free-fall transfer of visually identical variable-mass payloads ($100\text{--}300\text{ g}$ nominal, up to $500\text{ g}$) over bandwidth-limited, delayed, and lossy telemetry faces four coupled bottlenecks: downwash statistical bias, communication--actuation desynchronization, bidirectional mass transients, and alignment deadlock in delay-compensated Control Barrier Functions (CBFs). We propose a physically isolated, formally certifiable dual-quadrotor handoff framework (C1--C5) decoupling private 5~GHz Wi-Fi self-localization from a 44-byte serial radio link with $K{=}5$ burst redundancy and idempotent deduplication. Specifically, we: (1) orthogonally decouple downwash drift into deterministic bias and zero-mean variance to derive a Neyman--Pearson optimal Rice/Marcum-Q release certificate; (2) establish a carrier-authoritative state machine with bilateral abort/timeout fail-safes; (3) integrate forgetting-factor RLS mass identification, aero-debiased intent sharing, weight-loss forward-pitched escape, and mass-adaptive compliant diving; and (4) derive a velocity-predicted, axis-decoupled ellipsoidal delay-robust CBF with closed-form tightening $\Delta_h(\rho_E){=}2\rho_E{+}\rho_E^2$ and analytic projection. In a seven-method Monte Carlo benchmark ($d\in[0.05,0.25]\text{ s}$), our framework sustains a $100.0\%$ catch rate (vs.\ $40.0\%$ for state-only/PID at $d{=}0.20\text{ s}$), limits alignment push-down to $0.002\text{ m}$, achieves $2.7\text{--}4.0\text{ g}$ mass RMSE in $0.5\text{ s}$, preserves $0.81\text{ m}$ ground clearance at $500\text{ g}$, and guarantees $100\%$ event delivery under $30\%$ packet loss. High-fidelity PX4-1.16/Gazebo physics-in-the-loop trials further confirm $11.1\text{--}13.1\text{ cm}$ blind-catch error under $15\%\text{--}30\%$ loss with zero barrier violations and certified boundary aborts.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -89,14 +89,14 @@ Nevertheless, transitioning mid-air free-fall handoff from idealized laboratory 
 
 To resolve these four challenges holistically, this paper presents a unified hardware--software framework with formal safety and probabilistic capture guarantees. The main contributions are fivefold:
 \begin{itemize}
-  \item \textbf{Physically Isolated Dual-Link Architecture and 44-Byte Redundant Protocol:} We decouple private 5~GHz Wi-Fi motion-capture self-localization from a 44-byte fixed-length USB-TTL radio telemetry link (sole inter-UAV channel) with sub-millisecond Chrony synchronization, $K=5$ burst redundancy for critical events (\texttt{COMMIT}/\texttt{RELEASED}/\texttt{ABORT}), idempotent \texttt{seq\_id} deduplication, a 180$^\circ$ high-speed servo light-latch gripper with microswitch interrupt, and a slack conical soft-net self-centering receiver.
+  \item \textbf{Physically Isolated Dual-Link Architecture and Redundant Protocol:} We decouple private 5~GHz Wi-Fi motion-capture self-localization from a compact 44-byte USB-TTL serial radio link (sole inter-UAV channel) with sub-millisecond Chrony synchronization, $K=5$ burst redundancy for critical events (\texttt{COMMIT}/\texttt{RELEASED}/\texttt{ABORT}), idempotent deduplication, a high-speed servo light-latch gripper with microswitch interrupt, and a self-centering slack conical soft-net receiver.
   \item \textbf{Downwash-Decoupled Exact Rice/Marcum-Q Release Certificate (C1, Theorem~\ref{thm:rice}):} We orthogonally decompose aerodynamic drift into deterministic mean bias (fed forward into intent sharing) and zero-mean stochastic variance inside a two-layer uncertainty model, establishing an exact Marcum-Q conditional capture bound and proving Neyman--Pearson optimality of the centered disk release region.
-  \item \textbf{Delay-Absorbing Authoritative Release Protocol (C2):} We formulate a carrier-authoritative state machine with a closed-form release lead time bound absorbing communication delay $d_{\max}$, mean servo lag $\bar{\tau}_{\text{servo}}$, and burst duration $T_{\text{burst}}$, reinforced by a carrier abort window, catcher timeout fail-safe, and purely ballistic post-release interception without motion-capture payload feedback.
-  \item \textbf{Online Mass Identification, Weight-Loss Escape, and Momentum-Verified Soft Catching (C3--C4):} We integrate forgetting-factor RLS mass estimation ($\hat{m}_p$ within $0.5\text{ s}$), aero-debiased intent sharing, carrier $-\hat{m}_p g$ feedforward with forward-pitched escape, mass-adaptive vertical spacing $\Delta z(\hat{m}_p)\in[1.35,1.55]\text{ m}$, gentle compliant diving ($a_{\text{dive}}=1.6\text{ m/s}^2$, $z_{B0}=1.80\text{ m}$), and mass-scheduled admittance catching compatible with standard PX4 inner loops (Phase~3) and optional dual-timescale INDI (Phase~4).
-  \item \textbf{Velocity-Predicted Axis-Decoupled Ellipsoidal Delay-Robust CBF (C5, Theorems~\ref{thm:cbf_tight}--\ref{thm:closed_loop}):} Leveraging delay-free local catcher state and first-order carrier velocity prediction, we compress position uncertainty to second-order acceleration bounds ($\rho_E=0.093$ at $d_{\max}=0.20\text{ s}$, $0.146$ at $0.25\text{ s}$), prove closed-form barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$, axis-wise derivative bounding with strict forward invariance and closed-form analytic half-space projection, 6-plane indoor geofence CBFs, and closed-loop system guarantees.
+  \item \textbf{Delay-Absorbing Authoritative Release Protocol (C2):} We formulate a carrier-authoritative state machine with a closed-form release lead time bound absorbing communication delay, mean servo lag, and burst duration, reinforced by a carrier abort window, catcher timeout fail-safe, and purely ballistic post-release interception without motion-capture payload feedback.
+  \item \textbf{Online Mass Identification, Weight-Loss Escape, and Momentum-Verified Soft Catching (C3--C4):} We integrate forgetting-factor RLS mass estimation, aero-debiased intent sharing, carrier $-\hat{m}_p g$ feedforward with forward-pitched escape, mass-adaptive vertical spacing, gentle compliant diving, and mass-scheduled admittance catching compatible with standard PX4 inner loops (Phase~3) and optional dual-timescale INDI (Phase~4).
+  \item \textbf{Velocity-Predicted Axis-Decoupled Ellipsoidal Delay-Robust CBF (C5, Theorems~\ref{thm:cbf_tight}--\ref{thm:closed_loop}):} Leveraging delay-free local catcher state and first-order carrier velocity prediction, we compress position uncertainty to second-order acceleration bounds, prove closed-form barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$, axis-wise derivative bounding with strict forward invariance and closed-form analytic half-space projection, 6-plane indoor geofence CBFs, and closed-loop system guarantees.
 \end{itemize}
 
-The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related literature and contrasts existing works. Section~\ref{sec:system} details the isolated dual-link hardware architecture, 44-byte telemetry protocol, and actuator/payload dynamics. Section~\ref{sec:method} develops C1--C5 and proves Theorems~\ref{thm:rice}--\ref{thm:closed_loop}. Section~\ref{sec:exp} presents the seven-method simulation benchmark and indoor flight evaluation protocol. Section~\ref{sec:conclusion} concludes the paper.
+The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related literature and contrasts existing works. Section~\ref{sec:system} details the isolated dual-link hardware architecture, 44-byte telemetry protocol, and actuator/payload dynamics. Section~\ref{sec:method} develops C1--C5 and proves Theorems~\ref{thm:rice}--\ref{thm:closed_loop}. Section~\ref{sec:exp} presents the seven-method Monte Carlo benchmark, high-fidelity PX4-1.16/Gazebo physics-in-the-loop validation, and indoor flight evaluation protocol. Section~\ref{sec:conclusion} concludes the paper.
 
 % ============================================================================
 % Section II: Related Work
@@ -417,16 +417,16 @@ Expanding the second term component-wise and using $\abs{e_{v,x}},\abs{e_{v,y}}\
 \emph{Step 3 (KKT Optimality):} The Lagrangian $\mathcal{L}(\mathbf{v}_B,\mu)=\frac{1}{2}\norm{\mathbf{v}_B-\mathbf{v}_{B,\text{nom}}}^2+\mu(\mathbf{n}^\top\mathbf{v}_B-b_{\text{rob}})$ ($\mu\ge 0$) yields stationarity $\mathbf{v}_B^*=\mathbf{v}_{B,\text{nom}}-\mu\mathbf{n}$ and complementary slackness $\mu(\mathbf{n}^\top\mathbf{v}_B^*-b_{\text{rob}})=0$, directly giving \eqref{eq:proj_closed}.
 \end{proof}
 
-During stacked cruise ($\hat{r}_x\approx\hat{r}_y\approx 0$, $a_{A,z}^{\max}\le 0.5\text{ m/s}^2$), axis decoupling \eqref{eq:delta_hdot} reduces the first error margin from $\sim 2.28$ (isotropic Cauchy--Schwarz) to $\sim 0.22$ ($\sim 10\times$ reduction), preventing spurious downward push. Six static indoor-arena geofence CBFs $h_{w,j}(\mathbf{p}_B)=\mathbf{n}_{w,j}^\top\mathbf{p}_B-d_{w,j}\ge 0$ ($j=1,\dots,6$) are appended via $\mathbf{n}_{w,j}^\top\mathbf{v}_B\ge -\alpha_w h_{w,j}(\mathbf{p}_B)$ to enforce wall/ceiling/floor containment.
+During stacked cruise ($\hat{r}_x\approx\hat{r}_y\approx 0$, $a_{A,z}^{\max}\le 0.5\text{ m/s}^2$), axis decoupling \eqref{eq:delta_hdot} reduces the first error margin from $\sim 2.28$ (isotropic Cauchy--Schwarz) to $\sim 0.22$ ($\sim 10\times$ reduction), preventing spurious downward push. Six static indoor-arena geofence CBFs $h_{w,j}(\mathbf{p}_B)=\mathbf{n}_{w,j}^\top\mathbf{p}_B-d_{w,j}\ge 0$ ($j=1,\dots,6$) are appended via $\mathbf{n}_{w,j}^\top\mathbf{v}_B\ge -\alpha_w h_{w,j}(\mathbf{p}_B)$ to enforce wall/ceiling/floor containment; inside the interior handoff region where only the inter-UAV ellipsoidal barrier is active, the microsecond closed-form projection \eqref{eq:proj_closed} is exact, falling back to a lightweight 7-constraint linear QP only if a geofence boundary becomes simultaneously active. Moreover, finite inner-loop velocity-tracking lag and discrete-time zero-order hold on physical quadrotors can be absorbed as bounded velocity disturbances within $\Delta_{\dot{h}}$ and are empirically validated under full PX4-1.16 EKF2 dynamics in Section~\ref{sec:gz_validation}.
 
 \begin{theorem}[Closed-Loop System Safety and Capture Guarantee]
 \label{thm:closed_loop}
-Under the full C1--C5 architecture, suppose: (A1) $\tau\le d_{\max}$ with event drop rate $p_{\text{loss}}$; (A2) $\text{release\_lead}$ satisfies \eqref{eq:lead_bound}; (A3) $\Delta z(\hat{m}_p)>c(1+\rho_E)$ and $z_{B0}>\Delta z_{\text{total}}+z_{\text{floor}}$; and (A4) miss statistics obey \eqref{eq:aero_decomp}--\eqref{eq:sigma_m} with $\mathbf{r}(0)\in\mathcal{C}$. Then across the entire mission:
+Under the full C1--C5 architecture, suppose: (A1) $\tau\le d_{\max}$ with independent per-frame drop rate $p_{\text{loss}}$ statistically independent of physical landing dispersion; (A2) $\text{release\_lead}$ satisfies \eqref{eq:lead_bound}; (A3) $\Delta z(\hat{m}_p)>c(1+\rho_E)$ and $z_{B0}>\Delta z_{\text{total}}+z_{\text{floor}}$; and (A4) miss statistics obey \eqref{eq:aero_decomp}--\eqref{eq:sigma_m} with $\mathbf{r}(0)\in\mathcal{C}$. Then across the entire mission:
 \begin{enumerate}
   \item $h(\mathbf{r}(t))\ge 0$ holds for all $t\ge 0$ without alignment deadlock, and Catcher~B clears the floor ($z_{B,\min}>z_{\text{floor}}$);
   \item every committed handoff achieves an end-to-end capture probability bounded below by
   \begin{equation}
-    \Prob(\text{Catch}\mid\text{Commit}) \ge (1 - p_{\text{loss}}^K)(1 - \epsilon);
+    \Prob(\text{Catch}\mid\text{Commit}) \ge (1 - p_{\text{loss}}^K)^2(1 - \epsilon);
     \label{eq:end2end_prob}
   \end{equation}
   \item infeasible uncertainty ($1-e^{-R^2/(2\sigma_m^2)}<1-\epsilon$) or link/mechanical faults safely transition to abort or timeout hover without single-sided diving.
@@ -434,7 +434,7 @@ Under the full C1--C5 architecture, suppose: (A1) $\tau\le d_{\max}$ with event 
 \end{theorem}
 
 \begin{proof}
-Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv}, Assumption (A3), and the momentum sink bound \eqref{eq:sink_total}. Claim (2) follows from the chain rule combining the burst-delivery probability $1-p_{\text{loss}}^K$ within the timing budget \eqref{eq:lead_bound} and the certified conditional capture probability $1-\epsilon$ from Theorem~\ref{thm:rice}. Claim (3) holds by the infeasibility gate in Theorem~\ref{thm:rice} and the bilateral abort/timeout fail-safes in Section~\ref{subsec:c2}.
+Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv}, Assumption (A3), and the momentum sink bound \eqref{eq:sink_total}. Claim (2) follows from the chain rule combining the two-stage burst-delivery probability $(1-p_{\text{loss}}^K)^2$ for the \texttt{COMMIT} and \texttt{RELEASED} event bursts within the timing budget \eqref{eq:lead_bound} and the independent certified conditional capture probability $1-\epsilon$ from Theorem~\ref{thm:rice}. Claim (3) holds by the infeasibility gate in Theorem~\ref{thm:rice} and the bilateral abort/timeout fail-safes in Section~\ref{subsec:c2}.
 \end{proof}
 
 % ============================================================================
@@ -455,13 +455,13 @@ Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv},
 \toprule
 \textbf{Method} & \textbf{Catch Rate (\%)} & \textbf{Wilson 95\% CI} & \textbf{Abort (\%)} & \textbf{Miss RMSE (m)} & \textbf{CBF Breach / Deadlock} & \textbf{Rel.\ Impact $v_{\text{rel}}$ / $z_{B,\min}$ (500\,g)} \\
 \midrule
-\textbf{\texttt{Full\_Proposed} (C1--C5)} & \textbf{100.0} & \textbf{[96.9, 100.0]} & 0.0 & \textbf{0.060} & \textbf{No / No} & \textbf{4.89\,m/s} (4.71 at 500\,g) / \textbf{0.81\,m} \\
-\texttt{Abl\_StateOnly} & 40.0 & [31.7, 48.9] & 0.0 & 0.230 & No / No & 4.89\,m/s / 0.81\,m \\
-\texttt{Abl\_NoAeroDebias} & 100.0 & [96.9, 100.0] & 0.0 & 0.064\textsuperscript{$\dagger$} & No / No & 4.89\,m/s / 0.81\,m \\
-\texttt{Abl\_AbsSigma} ($T=0$ Abort) & 0.0 & [0.0, 3.1] & 100.0 & 0.060 & No / No & --- (certified abort) \\
-\texttt{Ext1\_PureBallisticMPC} & 93.3 & [87.4, 96.6] & 0.0 & 0.163 & No / No & 5.15\,m/s (rigid) / 0.74\,m (breach) \\
-\texttt{Ext2\_UndelayedSphericalCBF} & 100.0 & [96.9, 100.0] & 0.0 & 0.060 & \textbf{Yes} ($\min h=-0.023$) / No & 4.89\,m/s / 0.81\,m \\
-\texttt{Ext3\_FixedPID} & 40.0 & [31.7, 48.9] & 0.0 & 0.230 & No / No & 5.15\,m/s (rigid) / \textbf{0.74\,m (breach)} \\
+\textbf{Full Proposed (C1--C5)} & \textbf{100.0} & \textbf{[96.9, 100.0]} & 0.0 & \textbf{0.060} & \textbf{No / No} & \textbf{4.89\,m/s} (4.71 at 500\,g) / \textbf{0.81\,m} \\
+Abl: State-Only & 40.0 & [31.7, 48.9] & 0.0 & 0.230 & No / No & 4.89\,m/s / 0.81\,m \\
+Abl: No Aero Debias & 100.0 & [96.9, 100.0] & 0.0 & 0.064\textsuperscript{$\dagger$} & No / No & 4.89\,m/s / 0.81\,m \\
+Abl: Abs-Sigma ($T=0$ Abort) & 0.0 & [0.0, 3.1] & 100.0 & 0.060 & No / No & --- (certified abort) \\
+Ext1: Pure Ballistic MPC & 93.3 & [87.4, 96.6] & 0.0 & 0.163 & No / No & 5.15\,m/s (rigid) / 0.74\,m (breach) \\
+Ext2: Undelayed Spherical CBF & 100.0 & [96.9, 100.0] & 0.0 & 0.060 & \textbf{Yes} ($\min h=-0.023$) / No & 4.89\,m/s / 0.81\,m \\
+Ext3: Fixed PID & 40.0 & [31.7, 48.9] & 0.0 & 0.230 & No / No & 5.15\,m/s (rigid) / \textbf{0.74\,m (breach)} \\
 \bottomrule
 \end{tabular}%
 }
@@ -479,13 +479,13 @@ Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv},
 \subsection{Simulation Setup and Seven-Method Benchmark}
 To rigorously validate C1--C5 prior to and alongside physical flight campaigns, we evaluate our zero-ROS-dependency algorithmic core in Monte Carlo simulations spanning latency $d\in\{0.08,0.15,0.20,0.25\}\text{ s}$, mass $m_p\in\{0.10,0.20,0.30,0.50\}\text{ kg}$, and cruise speed $v_A\in[0.8,1.2]\text{ m/s}$, with $r_{\text{basket}}=0.25\text{ m}$, $r_{\text{payload}}=0.03\text{ m}$, $r_{\text{margin}}=0.04\text{ m}$, $\epsilon=0.05$, $a=0.70\text{ m}$, $c=1.10\text{ m}$, and $z_{B0}=1.80\text{ m}$. Seven methods are compared:
 \begin{enumerate}
-  \item \texttt{Full\_Proposed} (C1--C5 complete framework);
-  \item \texttt{Abl\_StateOnly} (no C3 intent sharing; delay lag $\mathbf{b}=\mathbf{v}_{A,xy}d$);
-  \item \texttt{Abl\_NoAeroDebias} (no deterministic downwash debiasing $\boldsymbol{\mu}_{\text{aero}}$);
-  \item \texttt{Abl\_AbsSigma} (misusing outdoor absolute $\sigma_{\text{abs}}=0.212\text{ m}$);
-  \item \texttt{Ext1\_PureBallisticMPC} (standard ballistic MPC tracking delayed state without C1/C3);
-  \item \texttt{Ext2\_UndelayedSphericalCBF} (classical spherical CBF without delay tightening);
-  \item \texttt{Ext3\_FixedPID} (heuristic fixed release threshold $T=0.14\text{ m}$ and rigid cascaded PID catching without dive/mass feedforward).
+  \item \emph{Full Proposed} (C1--C5 complete framework);
+  \item \emph{Abl: State-Only} (no C3 intent sharing; delay lag $\mathbf{b}=\mathbf{v}_{A,xy}d$);
+  \item \emph{Abl: No Aero Debias} (no deterministic downwash debiasing $\boldsymbol{\mu}_{\text{aero}}$);
+  \item \emph{Abl: Abs-Sigma} (misusing outdoor absolute $\sigma_{\text{abs}}=0.212\text{ m}$);
+  \item \emph{Ext1: Pure Ballistic MPC} (standard ballistic MPC tracking delayed state without C1/C3);
+  \item \emph{Ext2: Undelayed Spherical CBF} (classical spherical CBF without delay tightening);
+  \item \emph{Ext3: Fixed PID} (heuristic fixed release threshold $T=0.14\text{ m}$ and rigid cascaded PID catching without dive/mass feedforward).
 \end{enumerate}
 
 \begin{figure*}[t]
@@ -495,17 +495,59 @@ To rigorously validate C1--C5 prior to and alongside physical flight campaigns, 
   \label{fig:sim_cbf}
 \end{figure*}
 
-Across all evaluated operating regimes (Table~\ref{tab:sim_benchmark} and Figs.~\ref{fig:sim_delay}--\ref{fig:sim_burst}), four key mechanistic findings emerge: (i) \texttt{Full\_Proposed} sustains $100.0\%$ catch rate and $\approx 0.060\text{--}0.070\text{ m}$ miss RMSE across $d\in[0.05,0.25]\text{ s}$ (Fig.~\ref{fig:sim_delay}), whereas \texttt{Abl\_StateOnly} and \texttt{Ext3\_FixedPID} plunge to $40.0\%$ at $d=0.20\text{ s}$ and $7.5\%$ at $d=0.25\text{ s}$, and \texttt{Ext1\_PureBallisticMPC} drops to $77.5\%$ at $d=0.25\text{ s}$; under $100\text{ g}$ light loads ($v_A\in\{1.0,1.2,1.5\}\text{ m/s}$), disabling mean downwash debiasing (\texttt{Abl\_NoAeroDebias}) inflates horizontal miss RMSE by $16.2\%\text{--}31.7\%$ (consuming $25\%\text{--}38\%$ of the certified radius $R=0.18\text{ m}$ and violating the zero-mean Rice assumption); (ii) our velocity-predicted ellipsoidal CBF maintains $h(\mathbf{r})\ge +0.359$ with only $0.002\text{ m}$ alignment push-down at $d=0.20\text{ s}$ (Fig.~\ref{fig:sim_cbf}), whereas undelayed spherical CBF breaches safety ($\min h=-0.023/-0.049$) and legacy delayed spherical CBF causes $0.113\text{--}0.180\text{ m}$ deadlock push-down; (iii) carrier RLS identifies $100\text{--}500\text{ g}$ loads within $0.5\text{ s}$ at $2.7\text{--}4.0\text{ g}$ RMSE, while mass-adaptive spacing and gentle diving reduce $500\text{ g}$ impact kinetic energy by $16.4\%$ ($v_{\text{rel}}=4.71$ vs.\ $5.15\text{ m/s}$) and preserve $z_{B,\min}=0.81\text{ m}\ge 0.80\text{ m}$ vs.\ $0.74\text{ m}$ ground-risk breach under rigid PID (Fig.~\ref{fig:sim_mass}); and (iv) $K=5$ burst redundancy maintains $100.0\%$ empirical event delivery ($N=500$/point) up to $30\%$ packet loss, versus $77.4\%/70.4\%$ for single-frame transmission at $20\%/30\%$ loss (Fig.~\ref{fig:sim_burst}).
+Across all evaluated operating regimes (Table~\ref{tab:sim_benchmark} and Figs.~\ref{fig:sim_delay}--\ref{fig:sim_burst}), four key mechanistic findings emerge: (i) Full Proposed sustains $100.0\%$ catch rate and $\approx 0.060\text{--}0.070\text{ m}$ miss RMSE across $d\in[0.05,0.25]\text{ s}$ (Fig.~\ref{fig:sim_delay}), whereas Abl: State-Only and Ext3: Fixed PID plunge to $40.0\%$ at $d=0.20\text{ s}$ and $7.5\%$ at $d=0.25\text{ s}$, and Ext1: Pure Ballistic MPC drops to $77.5\%$ at $d=0.25\text{ s}$; under $100\text{ g}$ light loads ($v_A\in\{1.0,1.2,1.5\}\text{ m/s}$), disabling mean downwash debiasing (Abl: No Aero Debias) inflates horizontal miss RMSE by $16.2\%\text{--}31.7\%$ (consuming $25\%\text{--}38\%$ of the certified radius $R=0.18\text{ m}$ and violating the zero-mean Rice assumption); (ii) our velocity-predicted ellipsoidal CBF maintains $h(\mathbf{r})\ge +0.359$ with only $0.002\text{ m}$ alignment push-down at $d=0.20\text{ s}$ (Fig.~\ref{fig:sim_cbf}), whereas Ext2: Undelayed Spherical CBF breaches safety ($\min h=-0.023/-0.049$) and legacy delayed spherical CBF causes $0.113\text{--}0.180\text{ m}$ deadlock push-down; (iii) carrier RLS identifies $100\text{--}500\text{ g}$ loads within $0.5\text{ s}$ at $2.7\text{--}4.0\text{ g}$ RMSE, while mass-adaptive spacing and gentle diving reduce $500\text{ g}$ impact kinetic energy by $16.4\%$ ($v_{\text{rel}}=4.71$ vs.\ $5.15\text{ m/s}$) and preserve $z_{B,\min}=0.81\text{ m}\ge 0.80\text{ m}$ vs.\ $0.74\text{ m}$ ground-risk breach under rigid PID (Fig.~\ref{fig:sim_mass}); and (iv) $K=5$ burst redundancy maintains $100.0\%$ empirical event delivery ($N=500$/point) up to $30\%$ packet loss, versus $77.4\%/70.4\%$ for single-frame transmission at $20\%/30\%$ loss (Fig.~\ref{fig:sim_burst}).
 
-\begin{figure*}[p]
+\begin{figure*}[t]
   \centering
-  \includePaperFigure{../../report/paper_figures/fig_sim_mass_and_drop.pdf}{0.88\textwidth}{Online RLS Mass Convergence \& Catcher Minimum Altitude $z_{B,\min}$}
+  \includePaperFigure{../../report/paper_figures/fig_sim_mass_and_drop.pdf}{0.82\textwidth}{Online RLS Mass Convergence \& Catcher Minimum Altitude $z_{B,\min}$}
   \caption{Variable-mass identification and impact ground-clearance verification ($100\text{--}500\text{ g}$): (a) Carrier~A forgetting-factor RLS mass convergence within $0.5\text{ s}$ ($2.7\text{--}4.0\text{ g}$ RMSE); (b) Catcher~B minimum catch altitude $z_{B,\min}$ showing $0.81\text{ m}\ge 0.80\text{ m}$ safety clearance at $500\text{ g}$ versus $0.74\text{ m}$ ground-risk breach under rigid PID and $0.41\text{ m}$ under legacy $1.40\text{ m}$ cruise altitude.}
   \label{fig:sim_mass}
-  \vspace{16pt}
-  \includePaperFigure{../../report/paper_figures/fig_sim_burst_loss.pdf}{0.88\textwidth}{44-Byte Burst Redundancy Event Delivery Reliability vs. Packet Loss}
+  \vspace{10pt}
+  \includePaperFigure{../../report/paper_figures/fig_sim_burst_loss.pdf}{0.82\textwidth}{44-Byte Burst Redundancy Event Delivery Reliability vs. Packet Loss}
   \caption{44-byte CRC16 telemetry protocol burst-redundancy reliability ($K\in\{1,3,5\}$, $N=500$ Monte Carlo trials per point): (a) empirical and theoretical event delivery rate across per-frame packet loss $p_{\text{loss}}\in[0,30]\%$; (b) log-scale event drop probability $P_{\text{drop}}=p_{\text{loss}}^K$, achieving $10^{-5}$ at $p_{\text{loss}}=10\%$ and $100\%$ empirical delivery up to $30\%$ packet loss for $K=5$.}
   \label{fig:sim_burst}
+\end{figure*}
+
+\subsection{High-Fidelity PX4-1.16 + Gazebo Physics-in-the-Loop Validation}
+\label{sec:gz_validation}
+To verify full-stack robustness beyond kinematic Monte Carlo trials—incorporating real PX4-Autopilot~1.16 EKF2 dynamics, cascaded flight-controller lag, 250\,Hz ODE rigid-body contact, and asynchronous ROS~2/MicroXRCE-DDS scheduling—we built an end-to-end physics-in-the-loop simulation arena (\texttt{handoff\_arena.sdf}, $8\text{ m}\times 6\text{ m}\times 4.2\text{ m}$) featuring dual \texttt{x500} quadrotors, a \texttt{DetachableJoint} cylindrical payload ($D_p=6\text{ cm}, H_p=7\text{ cm}$), and a zero-restitution damped conical soft-net model (\texttt{x500\_soft\_net}, $r_{\text{basket}}=0.25\text{ m}$). Every trial passes mandatory dual-UAV preflight checks and enforces strict blind ballistic interception without post-release payload tracking.
+
+\begin{table}[t]
+\centering
+\caption{High-Fidelity PX4-1.16 + Gazebo Closed-Loop Validation Results}
+\label{tab:gz_validation}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{2.5pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Case (Method / Mass / $d$ / Loss)} & \textbf{Outcome} & \textbf{XY Err (cm)} & $\min h(\mathbf{r})$ & $\min\|\mathbf{r}\|$ (m) & $z_{B,\min}$ (m) \\
+\midrule
+\textbf{Full Proposed (100\,g, 1.0\,m/s, 0.20\,s, 15\%)} & \textbf{Captured} & \textbf{11.1} & \textbf{+0.879} & 1.503 & \textbf{1.485} \\
+\textbf{Full Proposed (200\,g, 0.8\,m/s, 0.25\,s, 30\%)} & \textbf{Captured} & \textbf{13.1} & \textbf{+0.852} & 1.491 & \textbf{1.268} \\
+Full Proposed (300\,g, 0.20\,s, boundary) & Safe Abort & --- & +0.952 & 1.533 & 1.800 \\
+Abl: State-Only (300\,g, 0.20\,s) & Safe Abort & --- & +0.803 & 1.472 & 1.800 \\
+Abl: Abs-Sigma (300\,g, 0.20\,s) & Refused ($T{=}0$) & --- & --- & --- & 1.800 \\
+Ext2: Undelayed Spherical CBF (300\,g, 0.20\,s) & Safe Abort & --- & +0.783 & 1.469 & 1.800 \\
+\bottomrule
+\end{tabular}%
+}
+\end{table}
+
+Table~\ref{tab:gz_validation} and Figs.~\ref{fig:gz_timeline}--\ref{fig:gz_matrix} summarize the physics-in-the-loop findings: (i) under $d=0.20\text{ s}$, $15\%$ packet loss, and $1.0\text{ m/s}$ cruise, Full Proposed executes certificate-gated release, weight-loss forward-pitched escape, and blind ballistic gentle diving ($a_{\text{dive}}=1.60\text{ m/s}^2$), capturing the payload in $0.368\text{ s}$ with $11.1\text{ cm}$ horizontal error (strictly inside $R_{\text{cert}}=18\text{ cm}$ and $r_{\text{eff}}=22\text{ cm}$), zero bounce-out, $\min h(\mathbf{r})=+0.879>0$, and $z_{B,\min}=1.485\text{ m}\ge 0.80\text{ m}$ (and similarly achieves $13.1\text{ cm}$ error at $v_{\text{rel}}=2.84\text{ m/s}$ under $d=0.25\text{ s}$ and $30\%$ loss); (ii) across all formation trials, our ellipsoidal CBF preserves $+0.852\text{--}+0.952$ barrier margin versus $+0.783$ for Ext2: Undelayed Spherical CBF; and (iii) Abl: Abs-Sigma collapses the Rice threshold to $T=0.000\text{ m}$ under SITL GPS \texttt{eph} ($\approx 0.33\text{ m}$), directly corroborating Table~\ref{tab:sim_benchmark} and demonstrating fail-safe load retention when certification is unmet.
+
+\begin{figure*}[t]
+  \centering
+  \includePaperFigure{../../report/paper_figures/fig_gz_closedloop_timeline.pdf}{0.92\textwidth}{PX4-1.16 + Gazebo Physics-in-the-Loop Closed-Loop Handoff Timeline}
+  \caption{High-fidelity PX4-1.16 + Gazebo physics-in-the-loop closed-loop handoff (Full Proposed, $100\text{ g}$, $v_A=1.0\text{ m/s}$, $d=0.20\text{ s}$, $15\%$ loss): (a) 3D trajectories of Carrier~A, soft-net Catcher~B, and payload; (b) vertical profiles showing Carrier~A escape climb, Catcher~B gentle dive ($z_{B,\min}=1.485\text{ m}\ge 0.80\text{ m}$), and zero-bounce soft-net retention; (c) ellipsoidal CBF forward invariance ($\min h=+0.879>0$); (d) horizontal alignment and 3D separation ($11.1\text{ cm}$ catch error).}
+  \label{fig:gz_timeline}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includePaperFigure{../../report/paper_figures/fig_gz_matrix_comparison.pdf}{0.94\textwidth}{PX4-1.16 + Gazebo Multi-Case Closed-Loop Verification Summary}
+  \caption{Quantitative summary across six PX4-1.16 + Gazebo physics-in-the-loop test cases: (a) minimum CBF safety margin $\min_t h(\mathbf{r})$ confirming zero safety violation; (b) minimum post-release catcher altitude $z_{B,\min}$ against the $0.80\text{ m}$ ground-clearance floor; (c) horizontal error at the net plane and closed-loop outcome (\texttt{CATCH} vs.\ certificate-gated \texttt{SAFE ABORT}).}
+  \label{fig:gz_matrix}
 \end{figure*}
 
 \subsection{Indoor Motion-Capture and 44-Byte Radio Flight Protocol}
@@ -547,7 +589,7 @@ Ellipsoidal CBF & $a=0.70\text{ m}$, $c=1.10\text{ m}$, $a_{\text{dive}}=1.6\tex
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
 
-We presented a delay-robust and uncertainty-aware mid-air payload handoff framework for dual 450-class quadrotors handling visually identical variable-mass payloads over bandwidth-limited telemetry. By coupling a physically isolated dual-link hardware architecture (5~GHz private self-localization plus a 44-byte $K=5$ burst-redundant radio link, 180$^\circ$ light-latch gripper with microswitch interrupt, and self-centering slack conical net) with five tightly integrated theoretical modules (C1--C5), the framework resolves downwash statistical bias, telemetry/actuator desynchronization, variable-mass impact sink, and delayed CBF alignment deadlock simultaneously. Rigorous proofs establish Neyman--Pearson optimality of the exact Rice/Marcum-Q release disk (Theorem~\ref{thm:rice}), closed-form second-order ellipsoidal barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$ (Theorem~\ref{thm:cbf_tight}), axis-decoupled forward invariance with closed-form projection (Theorem~\ref{thm:cbf_inv}), and closed-loop safety and capture guarantees (Theorem~\ref{thm:closed_loop}).
+We presented a delay-robust and uncertainty-aware mid-air payload handoff framework for dual 450-class quadrotors handling visually identical variable-mass payloads over bandwidth-limited telemetry. By coupling a physically isolated dual-link hardware architecture (5~GHz private self-localization plus a 44-byte $K=5$ burst-redundant radio link, 180$^\circ$ light-latch gripper with microswitch interrupt, and self-centering slack conical net) with five tightly integrated theoretical modules (C1--C5), the framework resolves downwash statistical bias, telemetry/actuator desynchronization, variable-mass impact sink, and delayed CBF alignment deadlock simultaneously. Rigorous proofs establish Neyman--Pearson optimality of the exact Rice/Marcum-Q release disk (Theorem~\ref{thm:rice}), closed-form second-order ellipsoidal barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$ (Theorem~\ref{thm:cbf_tight}), axis-decoupled forward invariance with closed-form projection (Theorem~\ref{thm:cbf_inv}), and closed-loop safety and capture guarantees (Theorem~\ref{thm:closed_loop}). Dual-layer verification—spanning a seven-method Monte Carlo benchmark ($100.0\%$ catch rate and $0.002\text{ m}$ alignment push-down across $d\in[0.05,0.25]\text{ s}$) and high-fidelity PX4-1.16/Gazebo physics-in-the-loop trials ($11.1\text{--}13.1\text{ cm}$ blind-catch accuracy under $15\%\text{--}30\%$ packet loss with zero barrier violations and certified boundary aborts)—confirms both deadlock-free safety invariance and end-to-end handoff reliability.
 
 Future work will focus on completing Phase~1--3 indoor calibration and blind-test flight validation ($100\text{--}300\text{ g}$), optionally integrating bidirectional DShot INDI inner-loop control for $400\text{--}500\text{ g}$ extreme rim impacts (Phase~4), and transitioning the private indoor localization channel to outdoor RTK-GNSS/VIO fusion under natural wind gusts.
 
@@ -602,7 +644,7 @@ L.~Wang, A.~D. Ames, and M.~Egerstedt, ``Safety barrier certificates for collisi
 A.~Singletary, Y.~Chen, and A.~D. Ames, ``Control barrier functions for sampled-data systems with input delays,'' in \emph{Proc. IEEE Conf. Decis. Control (CDC)}, Jeju, South Korea, Dec. 2020, pp. 804--809.
 
 \bibitem{kiss2023cbf}
-{\'A}.~K. Kiss, T.~G. Moln{\'a}r, A.~D. Ames, and G.~Orosz, ``Control barrier functionals: Safety-critical control for time delay systems,'' \emph{Int. J. Robust Nonlinear Control}, vol.~33, no.~12, pp. 7282--7309, Aug. 2023.
+{\'A}.~K. Kiss, T.~G. Moln\'ar, A.~D. Ames, and G.~Orosz, ``Control barrier functionals: Safety-critical control for time delay systems,'' \emph{Int. J. Robust Nonlinear Control}, vol.~33, no.~12, pp. 7282--7309, Aug. 2023.
 
 \bibitem{hanover2022performance}
 D.~Hanover, P.~Foehn, S.~Sun, E.~Kaufmann, and D.~Scaramuzza, ``Performance, precision, and payloads: Adaptive nonlinear MPC for quadrotors,'' \emph{IEEE Robot. Autom. Lett.}, vol.~7, no.~2, pp. 690--697, Apr. 2022.

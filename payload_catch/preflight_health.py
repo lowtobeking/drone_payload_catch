@@ -61,8 +61,8 @@ class Snapshot:
     rc_valid: bool = False
 
 
-def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, eph_max=EPH_MAX,
-             epv_max=EPV_MAX, gps_eph_max=GPS_EPH_MAX,
+def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, require_battery=True,
+             eph_max=EPH_MAX, epv_max=EPV_MAX, gps_eph_max=GPS_EPH_MAX,
              gps_epv_max=GPS_EPV_MAX, gps_sats_min=GPS_SATS_MIN,
              sitl_ground_mag=False):
     """Unknown/missing/stale health data always blocks takeoff."""
@@ -74,7 +74,9 @@ def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, eph_max=EPH
 
     required = dict(lpos='vehicle_local_position', att='vehicle_attitude',
                     status='vehicle_status', failsafe='failsafe_flags',
-                    est='estimator_status_flags', batt='battery_status')
+                    est='estimator_status_flags')
+    if require_battery:
+        required['batt'] = 'battery_status'
     if require_gps:
         required['gps'] = 'vehicle_gps_position'
     if require_rc:
@@ -104,6 +106,8 @@ def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, eph_max=EPH
     add(f'eph ≤ {eph_max}', math.isfinite(snap.max_eph) and 0 <= snap.max_eph <= eph_max)
     add(f'epv ≤ {epv_max}', math.isfinite(snap.max_epv) and 0 <= snap.max_epv <= epv_max)
     for flag, label in FAILSAFE_FATAL:
+        if flag == 'battery_unhealthy' and not require_battery:
+            continue
         add(label, flag in snap.failsafe and not snap.failsafe[flag])
     # No Offboard heartbeats before authorization: signal_lost is expected here.
     add('failsafe: offboard 信号', not snap.failsafe.get('offboard_control_signal_lost', True),
@@ -117,13 +121,15 @@ def evaluate(snap: Snapshot, *, require_gps=False, require_rc=False, eph_max=EPH
         add(f'GPS epv ≤ {gps_epv_max}', math.isfinite(snap.gps_max_epv)
             and 0 <= snap.gps_max_epv <= gps_epv_max)
         add(f'GPS sats ≥ {gps_sats_min}', snap.gps_min_sats >= gps_sats_min)
-    add('电池已连接', snap.batt_connected)
-    add('电池 warning = 0', snap.batt_warning_max == 0)
+    if require_battery:
+        add('电池已连接', snap.batt_connected)
+        add('电池 warning = 0', snap.batt_warning_max == 0)
     if require_rc:
         add('独立 RC 信号有效', snap.rc_valid)
-    add('电池 remaining ≥ 0.40', math.isfinite(snap.batt_remaining_min)
-        and BATTERY_MIN <= snap.batt_remaining_min <= 1.0,
-        f'remaining={snap.batt_remaining_min:.3f}')
+    if require_battery:
+        add('电池 remaining ≥ 0.40', math.isfinite(snap.batt_remaining_min)
+            and BATTERY_MIN <= snap.batt_remaining_min <= 1.0,
+            f'remaining={snap.batt_remaining_min:.3f}')
     return out
 
 
@@ -195,9 +201,14 @@ class HealthAccumulator:
         for name in ('cs_tilt_align', 'cs_yaw_align'):
             s.est[name] = all_true('est', name)
         s.checks_pass = all_true('status', 'pre_flight_checks_pass')
-        s.batt_connected = all_true('batt', 'connected')
-        s.batt_warning_max = max(numbers('batt', 'warning'), default=math.inf)
-        s.batt_remaining_min = min(numbers('batt', 'remaining'), default=math.nan)
+        if self.samples['batt']:
+            s.batt_connected = all_true('batt', 'connected')
+            s.batt_warning_max = max(numbers('batt', 'warning'), default=math.inf)
+            s.batt_remaining_min = min(numbers('batt', 'remaining'), default=math.nan)
+        else:
+            s.batt_connected = False
+            s.batt_warning_max = math.inf
+            s.batt_remaining_min = math.nan
         s.att_valid = bool(self.samples['att'])
         for q in values('att', 'q'):
             try:

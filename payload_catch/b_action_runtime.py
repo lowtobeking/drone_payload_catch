@@ -35,6 +35,7 @@ class BActionFlightConfig:
     board_serial: str = "FILL_ME"
     site_checked: bool = False
     payload_removed: bool = False
+    require_battery: bool = True
     expected_cells: int = 4
     positioning: str = "external_local"
     height_m: float = 0.4
@@ -52,6 +53,8 @@ class BActionFlightConfig:
             raise ValueError("wrong B-only scope / positioning")
         if type(self.site_checked) is not bool or type(self.payload_removed) is not bool:
             raise ValueError("site_checked/payload_removed must be explicit booleans")
+        if type(self.require_battery) is not bool:
+            raise ValueError("require_battery must be an explicit boolean")
         if type(self.expected_cells) is not int or not 2 <= self.expected_cells <= 12:
             raise ValueError("expected_cells must describe actual battery")
         limits = dict(
@@ -128,20 +131,26 @@ def b_hardware_errors(telemetry, cfg, *, require_a_mocap=None):
         out.append("B SYSID2/component1 not freshly verified")
     if not telemetry.get("land_fresh"):
         out.append("land detector missing/stale")
-    voltage = telemetry.get("voltage")
-    if (
-        type(voltage) not in (int, float)
-        or not math.isfinite(voltage)
-        or not 3.0 * cfg.expected_cells <= voltage <= 4.3 * cfg.expected_cells
-    ):
-        out.append("battery voltage inconsistent")
+    if cfg.require_battery:
+        voltage = telemetry.get("voltage")
+        if (
+            type(voltage) not in (int, float)
+            or not math.isfinite(voltage)
+            or not 3.0 * cfg.expected_cells <= voltage <= 4.3 * cfg.expected_cells
+        ):
+            out.append("battery voltage inconsistent")
     return out
 
 
 def b_preflight_errors(snapshot, telemetry, cfg, *, ground=True, checks=True):
     out = [
         r["name"]
-        for r in evaluate(snapshot, require_gps=cfg.gps, require_rc=True)
+        for r in evaluate(
+            snapshot,
+            require_gps=cfg.gps,
+            require_rc=True,
+            require_battery=cfg.require_battery,
+        )
         if r["status"] == "fail" and (checks or r["name"] != "PX4 pre_flight_checks_pass")
     ]
     out += b_hardware_errors(telemetry, cfg)
@@ -159,7 +168,7 @@ def b_receipt_errors(d, cfg, identity, fingerprint, wall, *, action_digest):
         passed=True,
         drone_ids=[1],
         system_id=2,
-        battery_min=BATTERY_MIN,
+        battery_min=BATTERY_MIN if cfg.require_battery else 0.0,
         rc=True,
         gps=cfg.gps,
         release_allowed=False,

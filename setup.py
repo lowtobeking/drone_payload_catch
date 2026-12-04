@@ -17,6 +17,8 @@ setup(
         (os.path.join('share', package_name, 'deploy'), [p for p in glob(os.path.join('deploy','*')) if os.path.isfile(p)]),
         (os.path.join('share', package_name, 'config'),
             glob(os.path.join('config', '*.yaml'))),
+        (os.path.join('share', package_name, 'config', 'paper_sim'),
+            glob(os.path.join('config', 'paper_sim', '*'))),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -42,6 +44,7 @@ setup(
             'release_guard = payload_catch.release_guard:main',
             'payload_servo = payload_catch.payload_servo_node:main',
             'pwm33_restore = payload_catch.servo_pwm:main',
+            'handoff_viz = payload_catch.handoff_viz_node:main',
         ],
     },
 )

@@ -74,6 +74,10 @@ docs/paper_draft/tstex_modules/
 /report/**/active_ssh_session_*.json
 /report/**/capture_state.json
 
+# 临时文件与原始大采样 CSV（保留 calib_*.json 汇总结果）
+*_临时.md
+/report/*_raw.csv
+
 # Historical Wi-Fi helpers with site credentials remain local.
 /report/mocap_connection_20261019/attempt_wifi.py
 /report/mocap_connection_20261019/fix_wifi_routes.py

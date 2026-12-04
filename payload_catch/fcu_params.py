@@ -114,7 +114,8 @@ def parse_param_dump(text: str) -> dict:
 
 
 # ----------------------------------------------------------- 判据（纯函数）
-def check_params(p: dict, profile: str = 'sitl', *, require_complete: bool = False) -> list:
+def check_params(p: dict, profile: str = 'sitl', *, require_complete: bool = False,
+                 require_battery: bool = True) -> list:
     """对飞控参数做安全检查。profile ∈ {sitl, indoor, outdoor}。"""
     R: list = []
     # PX4 1.16 uses shared BAT_* thresholds; accept older dumps using BAT1_*.
@@ -134,8 +135,9 @@ def check_params(p: dict, profile: str = 'sitl', *, require_complete: bool = Fal
         import math
         required = ['MPC_THR_MIN', 'MPC_THR_HOVER', 'COM_RCL_EXCEPT',
                     'MPC_XY_VEL_MAX', 'COM_OBL_RC_ACT', 'COM_OF_LOSS_T',
-                    'NAV_RCL_ACT', 'COM_RC_LOSS_T', 'COM_LOW_BAT_ACT',
-                    'BAT1_EMERGEN_THR', 'BAT1_CRIT_THR', 'BAT1_LOW_THR']
+                    'NAV_RCL_ACT', 'COM_RC_LOSS_T']
+        if require_battery:
+            required += ['COM_LOW_BAT_ACT', 'BAT1_EMERGEN_THR', 'BAT1_CRIT_THR', 'BAT1_LOW_THR']
         if profile in ('indoor', 'outdoor'):
             required += ['GF_MAX_HOR_DIST', 'GF_MAX_VER_DIST', 'GF_ACTION',
                          'RTL_RETURN_ALT', 'EKF2_GPS_CTRL', 'EKF2_EV_CTRL',
@@ -149,7 +151,8 @@ def check_params(p: dict, profile: str = 'sitl', *, require_complete: bool = Fal
         if profile in ('indoor', 'outdoor'):
             add('COM_OBL_RC_ACT = 4(Land)', int(p['COM_OBL_RC_ACT']) == 4)
             add('NAV_RCL_ACT = 3(Land)', int(p['NAV_RCL_ACT']) == 3)
-            add('COM_LOW_BAT_ACT ∈ {2,3}', int(p['COM_LOW_BAT_ACT']) in (2, 3))
+            if require_battery:
+                add('COM_LOW_BAT_ACT ∈ {2,3}', int(p['COM_LOW_BAT_ACT']) in (2, 3))
             add('COM_OF_LOSS_T ≤ 0.5', 0 <= p['COM_OF_LOSS_T'] <= 0.5)
             add('COM_RC_LOSS_T ≤ 1.0', 0 < p['COM_RC_LOSS_T'] <= 1.0)
             add('GF_ACTION = 4(Land)', int(p['GF_ACTION']) == 4)
@@ -200,8 +203,9 @@ def check_params(p: dict, profile: str = 'sitl', *, require_complete: bool = Fal
             f"={int(p.get('COM_OBL_RC_ACT',0))}")
         add('NAV_RCL_ACT = 3(Land)', int(p.get('NAV_RCL_ACT', 0)) == 3,
             f"={int(p.get('NAV_RCL_ACT',0))}")
-        add('COM_LOW_BAT_ACT ∈ {2,3}', int(p.get('COM_LOW_BAT_ACT', 0)) in (2, 3),
-            f"={int(p.get('COM_LOW_BAT_ACT',0))}（0=None 会飞到没电）")
+        if require_battery:
+            add('COM_LOW_BAT_ACT ∈ {2,3}', int(p.get('COM_LOW_BAT_ACT', 0)) in (2, 3),
+                f"={int(p.get('COM_LOW_BAT_ACT',0))}（0=None 会飞到没电）")
         add('COM_OF_LOSS_T ≤ 0.5', p.get('COM_OF_LOSS_T', 9.0) <= 0.5,
             f"={p.get('COM_OF_LOSS_T')}", 'warn')
         if profile == 'indoor':

@@ -252,6 +252,56 @@ class BActionMissionTests(unittest.TestCase):
         self.assertEqual(mission.phase, "ABORT")
         self.assertEqual(act, "land")
 
+    def test_optional_battery_check_disabled_for_buck_supply(self):
+        import math
+        from payload_catch.b_action_runtime import b_preflight_errors
+        from payload_catch.fcu_params import check_params
+        from payload_catch.preflight_health import EST_BAD, FAILSAFE_FATAL, Snapshot
+        from payload_catch.safety_runtime import flight_reasons
+
+        cfg_no_batt = BActionFlightConfig(
+            hostname="nvidia-desktop",
+            board_serial="1612425620180",
+            site_checked=True,
+            payload_removed=True,
+            require_battery=False,
+        ).validate()
+        cfg_strict = BActionFlightConfig(
+            hostname="nvidia-desktop",
+            board_serial="1612425620180",
+            site_checked=True,
+            payload_removed=True,
+            require_battery=True,
+        ).validate()
+        snap = Snapshot(
+            n_lpos=3, xy_valid_frac=1.0, z_valid_frac=1.0, v_valid_frac=1.0,
+            dead_reckoning_frac=0.0, heading_good_frac=1.0, max_eph=0.1, max_epv=0.1,
+            n_failsafe=3, failsafe={k: False for k, _ in FAILSAFE_FATAL},
+            n_est=3, est={**{k: False for k in EST_BAD}, "cs_tilt_align": True, "cs_yaw_align": True},
+            n_batt=0, batt_connected=False, batt_warning_max=math.inf, batt_remaining_min=math.nan,
+            n_status=3, checks_pass=True, n_att=3, att_valid=True, n_rc=3, rc_valid=True,
+            ages=dict(lpos=0.1, att=0.1, status=0.1, failsafe=0.1, est=0.1, batt=math.inf, rc=0.1),
+        )
+        tel = dict(
+            source_ok=True, b_mocap_ok=True, a_mocap_ok=True, identity_ok=True,
+            land_fresh=True, armed=False, landed=True, voltage=math.nan,
+        )
+        self.assertEqual(b_preflight_errors(snap, tel, cfg_no_batt), [])
+        self.assertEqual(flight_reasons(snap, require_rc=True, require_battery=False), [])
+        self.assertTrue(b_preflight_errors(snap, tel, cfg_strict))
+        self.assertTrue(flight_reasons(snap, require_rc=True, require_battery=True))
+        params = dict(
+            MPC_THR_MIN=0.12, MPC_THR_HOVER=0.45, COM_RCL_EXCEPT=0, MPC_XY_VEL_MAX=2.0,
+            COM_OBL_RC_ACT=4, COM_OF_LOSS_T=0.2, NAV_RCL_ACT=3, COM_RC_LOSS_T=0.5,
+            COM_LOW_BAT_ACT=0, GF_MAX_HOR_DIST=6.0, GF_MAX_VER_DIST=3.0, GF_ACTION=4,
+            RTL_RETURN_ALT=2.0, EKF2_GPS_CTRL=0, EKF2_EV_CTRL=11, EKF2_BARO_CTRL=1,
+            EKF2_HGT_REF=3, EKF2_MAG_TYPE=5, SENS_BOARD_ROT=0, COM_RC_IN_MODE=3,
+            RC_MAP_KILL_SW=7, RC_MAP_FLTMODE=5,
+            COM_FLTMODE1=0, COM_FLTMODE2=2, COM_FLTMODE3=4, COM_FLTMODE4=-1, COM_FLTMODE5=-1, COM_FLTMODE6=-1,
+        )
+        self.assertFalse(any(i.level == "fail" for i in check_params(params, "indoor", require_complete=True, require_battery=False)))
+        self.assertTrue(any(i.level == "fail" for i in check_params(params, "indoor", require_complete=True, require_battery=True)))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,6 +20,26 @@ def load_profile(path):
     for key in ('px4_msgs_setup','px4_msgs_source'):
         if not Path(d[key]).is_absolute():raise ValueError('absolute message overlay paths required')
     if not re.fullmatch(r'[0-9a-f]{40}',d['px4_msgs_commit']):raise ValueError('message commit required')
+    transport=d.get('transport','ethernet')
+    if transport not in ('ethernet','usb_serial'):raise ValueError('unsupported FC transport')
+    if 'require_battery' in d and type(d['require_battery']) is not bool:
+        raise ValueError('require_battery must be explicit boolean')
+    if transport=='usb_serial':
+        mesh=d.get('network',{}).get('mesh_ip')
+        if not isinstance(mesh,str):raise ValueError('mesh_ip required')
+        ip=ipaddress.IPv4Address(mesh)
+        if ip.is_loopback or ip.is_unspecified or ip.is_multicast:raise ValueError('actual mesh address required')
+        agent=d.get('agent',{})
+        if not re.fullmatch(r'[A-Za-z0-9_.@-]+\.service',agent.get('unit','')):raise ValueError('agent systemd service required')
+        dev=agent.get('device','')
+        if not isinstance(dev,str) or not dev.startswith('/dev/'):raise ValueError('USB serial device path required')
+        baud=agent.get('baud')
+        if type(baud) is not int or not 9600<=baud<=3000000:raise ValueError('valid serial baud rate required')
+        relay=d.get('relay')
+        if relay is not None:
+            if not re.fullmatch(r'[A-Za-z0-9_.@-]+\.service',relay.get('unit','')):raise ValueError('relay systemd service required')
+            if relay.get('enabled',False) is not False:raise ValueError('simultaneous MAVLink relay unsupported on single USB serial')
+        return d
     for key in ('interface','local_ip','fc_ip','mesh_ip'):
         if not isinstance(d['network'][key],str):raise ValueError('network fields required')
     for key in ('local_ip','fc_ip','mesh_ip'):
@@ -72,6 +92,27 @@ def validate_observed(d,s,*,fleet=None):
     require(s.get('environment_rmw')=='rmw_fastrtps_cpp','Fast DDS runtime required')
     require(s.get('ros_localhost_only')=='0','real Jetson runtime cannot use localhost-only DDS')
     addresses=s.get('interfaces',{})
+    transport=d.get('transport','ethernet')
+    if transport=='usb_serial':
+        require(any(d['network']['mesh_ip'] in ips for ips in addresses.values()),'configured mesh interface address missing')
+        a=s.get('agent',{});pid=a.get('pid',0);argv=a.get('argv',[])
+        require(a.get('active')=='active' and pid>0,'agent existing service is not running')
+        require(a.get('enabled')=='enabled','agent existing service is not enabled at boot')
+        require(s.get('agent_device_exists') is True,'FC USB serial device missing')
+        require(len(argv)>=6 and argv[0]==d['agent'].get('executable','/usr/local/bin/MicroXRCEAgent') and
+                argv[1:]==['serial','--dev',d['agent']['device'],'-b',str(d['agent']['baud'])],
+                'Agent executable/serial transport mismatch')
+        require(a.get('environment',{}).get('ROS_DOMAIN_ID')==str(d['domain_id']), 'Agent ROS domain differs')
+        require(a.get('environment',{}).get('RMW_IMPLEMENTATION')=='rmw_fastrtps_cpp','Agent DDS implementation differs')
+        require(s.get('agent_pids')==[pid],'duplicate or unrecognized MicroXRCEAgent process')
+        if d.get('relay') is not None:
+            require(s.get('relay',{}).get('active')!='active','conflicting MAVLink relay is active on single USB serial')
+        if fleet is not None:
+            require(fleet['domain_id']==d['domain_id'],'fleet domain differs from reused Agent; do not change FC parameters implicitly')
+            host=fleet['hosts'][d['role']]
+            require(host['hostname']==d['hostname'] and host['system_id']==d['system_id'] and
+                    host['ip']==d['network']['mesh_ip'],'fleet role/host/mesh address differs from runtime profile')
+        return failures
     require(d['network']['local_ip'] in addresses.get(d['network']['interface'],[]),'FC Ethernet address/interface mismatch')
     require(any(d['network']['mesh_ip'] in ips for ips in addresses.values()),'configured mesh interface address missing')
     for kind in ('agent','relay'):

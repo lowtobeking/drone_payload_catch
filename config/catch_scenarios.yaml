@@ -339,8 +339,8 @@ scenarios:
     b_standby: [0.0, 0.0, -1.80]        # B 机 1.80m（满载 500g 最低点 ≥ 0.81m 防触地）
     payload: {mass: 0.30, drag_mode: quadratic, drag_k: 0.018}
     capture:
-      funnel: {mouth_radius: 0.25, depth: 0.18, restitution: 0.12,
-               mount_height: 0.18, object_radius: 0.03}
+      funnel: {mouth_radius: 0.25, depth: 0.08, restitution: 0.12,
+               mount_height: 0.27, object_radius: 0.03}
     description: 论文基准：同外观圆柱 + 180°机械爪 + 锥底松弛软网 + 椭球预测CBF + 44B数传
 
 # ── 判定阈值（离线报告用；后续 verdict 用）────────────────────────────────
@@ -367,7 +367,7 @@ real:
     b_world_offset: [0.0, 0.0, 0.0]   # B 的 PX4 原点在 relnav 世界系的 NED
     px4_z_bias: 0.24           # PX4 pos_world.z 与模型绝对高度的差
     payload_release_offset: 0.15
-    funnel_mount_height: 0.21
+    funnel_mount_height: 0.27
   contact:                     # 接触检测（触发捕获/锁扣）
     enable: true
     accel_thresh: 15.0         # m/s²

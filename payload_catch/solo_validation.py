@@ -142,15 +142,17 @@ def hardware_errors(telemetry, cfg):
         out.append("A SYSID1/component1 not freshly verified")
     if not telemetry.get("land_fresh"):
         out.append("land detector missing/stale")
-    voltage = telemetry.get("voltage")
-    if (type(voltage) not in (int, float) or not math.isfinite(voltage)
-            or not 3.0 * cfg.expected_cells <= voltage <= 4.3 * cfg.expected_cells):
-        out.append("battery voltage inconsistent")
+    if getattr(cfg, "require_battery", True):
+        voltage = telemetry.get("voltage")
+        if (type(voltage) not in (int, float) or not math.isfinite(voltage)
+                or not 3.0 * cfg.expected_cells <= voltage <= 4.3 * cfg.expected_cells):
+            out.append("battery voltage inconsistent")
     return out
 
 
 def preflight_errors(snapshot, telemetry, cfg, *, ground=True, checks=True):
-    out = [r["name"] for r in evaluate(snapshot, require_gps=cfg.gps, require_rc=True)
+    req_batt = getattr(cfg, "require_battery", True)
+    out = [r["name"] for r in evaluate(snapshot, require_gps=cfg.gps, require_rc=True, require_battery=req_batt)
            if r["status"] == "fail" and (checks or r["name"] != "PX4 pre_flight_checks_pass")]
     out += hardware_errors(telemetry, cfg)
     if ground and (telemetry.get("armed") or not telemetry.get("landed")):
@@ -268,7 +270,11 @@ class SoloSupervisor:
                 self.reason = "PX4/RC mode takeover; no automatic mode retries"
                 self.ticket = None
                 return None
-            errors = flight_reasons(snapshot, require_rc=True) + hardware_errors(telemetry, self.cfg)
+            errors = flight_reasons(
+                snapshot,
+                require_rc=True,
+                require_battery=getattr(self.cfg, "require_battery", True),
+            ) + hardware_errors(telemetry, self.cfg)
             if not task_ok:
                 errors.append("task lease expired")
             if self.phase != "FLY":

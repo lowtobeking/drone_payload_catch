@@ -41,10 +41,11 @@ class SourceWatch:
                 and 0 <= source_now - self.stamp <= self.timeout)
 
 
-def flight_reasons(s, *, require_rc=False, sitl_ground_mag=False):
+def flight_reasons(s, *, require_rc=False, require_battery=True, sitl_ground_mag=False):
     """40% and pre_flight_checks_pass are deliberately not inflight conditions."""
     out = []
-    for key in ('lpos','att','status','failsafe','est','batt'):
+    keys = ('lpos','att','status','failsafe','est') + (('batt',) if require_battery else ())
+    for key in keys:
         age = s.ages.get(key, math.inf)
         if getattr(s,'n_'+key) < 1 or not math.isfinite(age) or not 0 <= age <= MAX_AGE[key]:
             out.append(key + '_stale_or_missing')
@@ -57,13 +58,15 @@ def flight_reasons(s, *, require_rc=False, sitl_ground_mag=False):
     if s.dead_reckoning_frac or not heading_ok: out.append('navigation_degraded')
     if not (math.isfinite(s.max_eph) and 0 <= s.max_eph <= .5
             and math.isfinite(s.max_epv) and 0 <= s.max_epv <= .5): out.append('position_uncertain')
-    if any(s.failsafe.get(k,True) for k,_ in FAILSAFE_FATAL): out.append('failsafe_fault')
+    fatal_keys = [k for k,_ in FAILSAFE_FATAL if require_battery or k != 'battery_unhealthy']
+    if any(s.failsafe.get(k,True) for k in fatal_keys): out.append('failsafe_fault')
     if not (s.est.get('cs_tilt_align') and s.est.get('cs_yaw_align')): out.append('estimator_unaligned')
     if any(s.est.get(k,True) for k in EST_BAD): out.append('estimator_fault')
-    if not s.batt_connected or not math.isfinite(s.batt_remaining_min) or not 0 <= s.batt_remaining_min <= 1:
-        out.append('battery_unknown')
-    elif s.batt_warning_max >= 2 or s.batt_remaining_min < .07:
-        out.append('battery_critical')
+    if require_battery:
+        if not s.batt_connected or not math.isfinite(s.batt_remaining_min) or not 0 <= s.batt_remaining_min <= 1:
+            out.append('battery_unknown')
+        elif s.batt_warning_max >= 2 or s.batt_remaining_min < .07:
+            out.append('battery_critical')
     if require_rc and (not getattr(s,'rc_valid',False) or getattr(s,'n_rc',0)<1
                        or not 0<=s.ages.get('rc',math.inf)<=MAX_AGE['rc']):
         out.append('rc_missing')
