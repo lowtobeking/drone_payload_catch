@@ -720,6 +720,14 @@ class BNode(Px4Drone):
             now = self.get_clock().now().nanoseconds * 1e-9
             age_tau = (max(0.0, now - self._a_est_stamp)
                        if self._a_est_stamp is not None else self.keepout_delay_s)
+            vb_bound = max(float(np.linalg.norm(self.vel)) + 0.5, 1.5)
+            # 平飞对正阶段（未释放）采用平飞加速度界（论文 §4.5: a_z_max <= 0.5 m/s²），避免保守下压死锁
+            if not self.released and self.phase in ('ALIGN', 'FORMATION'):
+                a_xy_eff = min(self.ellipsoid_a_xy_max, 1.5)
+                a_z_eff = min(self.ellipsoid_a_z_max, 0.5)
+            else:
+                a_xy_eff = self.ellipsoid_a_xy_max
+                a_z_eff = self.ellipsoid_a_z_max
             v_safe, _ = project_ellipsoid_cbf(
                 v_nom=v_sp,
                 p_a_del=self.a_est,
@@ -729,10 +737,12 @@ class BNode(Px4Drone):
                 d_max=self.keepout_delay_s,
                 a=self.ellipsoid_a,
                 c=self.ellipsoid_c,
-                a_xy_max=self.ellipsoid_a_xy_max,
-                a_z_max=self.ellipsoid_a_z_max,
+                a_xy_max=a_xy_eff,
+                a_z_max=a_z_eff,
                 alpha=self.keepout_alpha,
                 v_max=self.v_max,
+                v_b_bound=vb_bound,
+                tx_period_s=0.05,
             )
             if self.room_fence_cbf:
                 v_safe = project_room_fence_cbf(

@@ -164,21 +164,28 @@ def main() -> int:
     ]
     summary: Dict[str, Dict[str, float]] = {}
     print(f'=== 论文实验二对照汇总 (reps={args.reps}, d={args.delay:.2f}s, m={args.mass:.2f}kg, v_A={args.va:.1f}m/s) ===')
-    print(f'{"Method":28s} | {"Catch%":>7s} | {"Abort%":>7s} | {"MissRMSE":>8s} | {"Viol%":>6s} | {"DropZ":>6s}')
-    print('-' * 78)
+    print(f'{"Method":28s} | {"Rel%":>6s} | {"Catch|R":>7s} | {"Catch%":>7s} | {"Abort%":>7s} | {"MissRMSE":>8s} | {"Viol%":>6s} | {"DropZ":>6s}')
+    print('-' * 96)
     for m in methods:
         rows: List[Dict[str, float]] = [
             run_single(m, args.delay, args.mass, args.va, seed=1000 + i)
             for i in range(args.reps)
         ]
+        n_rel = sum(1 for r in rows if r['aborted'] < 0.5)
+        release_pct = 100.0 * n_rel / max(1, len(rows))
         catch_pct = 100.0 * float(np.mean([r['caught'] for r in rows]))
+        cond_catch_pct = (100.0 * float(sum(r['caught'] for r in rows if r['aborted'] < 0.5)) / n_rel) if n_rel > 0 else None
         abort_pct = 100.0 * float(np.mean([r['aborted'] for r in rows]))
-        rmse = float(np.sqrt(np.mean([r['miss_m'] ** 2 for r in rows])))
+        rel_miss = [r['miss_m'] for r in rows if r['aborted'] < 0.5]
+        rmse = float(np.sqrt(np.mean(np.square(rel_miss)))) if rel_miss else None
         viol_pct = 100.0 * float(np.mean([r['safe_violated'] for r in rows]))
         drop_z = float(np.mean([r['drop_z_m'] for r in rows]))
-        summary[m] = dict(catch_pct=catch_pct, abort_pct=abort_pct, miss_rmse_m=rmse,
+        summary[m] = dict(release_pct=release_pct, cond_catch_pct=cond_catch_pct,
+                          catch_pct=catch_pct, abort_pct=abort_pct, miss_rmse_m=rmse,
                           viol_pct=viol_pct, drop_z_m=drop_z)
-        print(f'{m:28s} | {catch_pct:6.1f}% | {abort_pct:6.1f}% | {rmse:7.3f}m | {viol_pct:5.1f}% | {drop_z:5.2f}m')
+        cond_str = f'{cond_catch_pct:6.1f}%' if cond_catch_pct is not None else '   --- '
+        rmse_str = f'{rmse:7.3f}m' if rmse is not None else '    --- '
+        print(f'{m:28s} | {release_pct:5.1f}% | {cond_str} | {catch_pct:6.1f}% | {abort_pct:6.1f}% | {rmse_str} | {viol_pct:5.1f}% | {drop_z:5.2f}m')
 
     if args.out_json:
         Path(args.out_json).parent.mkdir(parents=True, exist_ok=True)

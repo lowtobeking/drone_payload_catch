@@ -26,7 +26,7 @@
 | :--- | :--- | :---: | :---: | :--- |
 | **Stage 1** | 论文定稿、仓库清理与唯一基准配置 | **100%** | ✅ 已完成 | `docs/PAPER_SPEC.md`、`AGENTS.md`、`BOARD.md`、仓库清理 |
 | **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、52/52 自检通过 |
-| **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成 | 5 组 300 dpi PNG/PDF 图（含 `fig_system_architecture` + 4 组独立跨栏仿真图）、`paper_sim_tables.md`、`manuscript_cn.md`、`manuscript_ieee.tex/pdf`（11 页，0 Errors/0 Warnings/0 Overfull）、`MODE=paper` SITL 端到端 `STACK CAPTURED`（`horiz=0.036 m`，`min_relA=1.601 m`，零 failsafe） |
+| **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成（含 2026-12-04 审稿级大修） | 5 组 300 dpi 矢量图、`paper_sim_tables.md`、5 组同工况 Gazebo 配对物理闭环（`report/gz_paired/` + `fig_gz_matrix_comparison`）、统一 360° 舵机口径与定理 1–4 严谨化修订版 `manuscript_cn.md` / `manuscript_ieee.pdf`（0 Errors）、离线自检 **53/53 PASS** |
 | **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **25%** | 🟡 **进行中（S2 已完成）** | **已完成 S2**：`bench_servo_latency.py`、`bench_telemetry_radio.py`、`fit_aero_table.py` 及单测；**待实操**：硬件改机与台架实测（S3–S5） |
 | **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **0%** | ⏳ 待开始 | 单机 B 软网接载、单机 A 辨识脱离与尾流标定、双机主消融与外部基线、$100/200/300\text{ g}$ 盲测与 `ABORT` 演示（S6–S9） |
 | **Stage 6** | **实飞数据自动出图、回填初稿与正式投稿** | **0%** | ⏳ 待开始 | 实飞日志解析脚本、Fig. 3–6 实飞图、填完 `manuscript` 占位框、2 分钟演示视频与定稿投稿（S10–S12） |

@@ -124,9 +124,9 @@
 
 为贴合实机落地并降低非建模非线性冲击，对执行与接收机构建立如下物理约束与动力学模型：
 
-1. **A 机 180° 高速位置舵机轻扣机械爪**：弃用慢速 360° 连续旋转舵机，采用响应速度快于 $0.10\text{ s}/60^\circ$ 的 180° 高速金属齿位置舵机（由独立 $5\text{ V}/6\text{ V}$ UBEC 供电以防瞬态拉低飞控母线电压）驱动对称轻扣爪指。爪指全开间距比圆柱载荷直径至少宽 $1.5\text{--}2.0\text{ cm}$，内壁经低摩擦光滑处理并与圆柱上端浅卡槽轻扣配合，彻底消除依赖高摩擦力硬夹导致的脱扣单边刮蹭与横向偏甩。爪内嵌装微型微动/光电开关直连机载板 GPIO，精确标定舵机 PWM 下发至物理脱扣的延迟分布：
+1. **A 机 360° 连续舵机轻扣机械爪**：实机沿用 360° 连续旋转舵机（由独立 $5\text{ V}/6\text{ V}$ UBEC 供电，采用台架标定后的 `timed` 模式）驱动对称轻扣爪指，协议与状态机同时兼容可选微动开关硬中断。爪指全开间距比圆柱载荷直径至少宽 $1.5\text{--}2.0\text{ cm}$，内壁经低摩擦光滑处理并与圆柱上端浅卡槽轻扣配合，消除依赖高摩擦力硬夹导致的脱扣单边刮蹭。台架标定舵机 PWM 下发至物理脱扣的延迟分布：
    $$\tau_{\text{servo}} = \bar{\tau}_{\text{servo}} + \delta\tau_{\text{servo}}, \qquad \mathbb{E}[\delta\tau_{\text{servo}}] = 0, \quad \operatorname{Var}(\delta\tau_{\text{servo}}) = \sigma_{\tau,\text{servo}}^2, \quad |\delta\tau_{\text{servo}}| \le \Delta\tau_{\text{servo}}$$
-   其中典型标定参数为 $\bar{\tau}_{\text{servo}} \approx 0.06\text{ s}$、$\sigma_{\tau,\text{servo}} \in [0.015, 0.030]\text{ s}$。
+   其中仿真标称参数为 $\bar{\tau}_{\text{servo}} = 0.06\text{ s}$、$\sigma_{\tau,\text{servo}} \in [0.015, 0.030]\text{ s}$，实机则由 C2 闭式提前量显式吸收台架实测 $\bar{\tau}_{\text{servo}}$。
 
 2. **同外观变配重短粗圆柱抛体动力学**：采用 3D 打印空心短粗圆柱（直径 $D_p = 6\text{ cm}$，高度 $H_p = 6\text{--}8\text{ cm}$，高径比 $1:1 \sim 1.5:1$，外覆薄泡棉防撞，有效半径 $r_{\text{payload}} = 0.03\text{ m}$），通过内部更换钢珠/配重块实现外观完全一致的 $m_p \in \{100, 200, 300\}\text{ g}$（Phase 3 主力盲测段）及可扩展至 $\{400, 500\}\text{ g}$（Phase 4 重载段）。短粗圆柱重心居中且各向投影迎风面积变化小，其脱离机械爪后的自由落体动力学在世界系（NED，$z$ 轴向下为正）中建模为二次气动阻力与下洗流耦合扰动方程：
    $$\dot{\mathbf{p}}_p = \mathbf{v}_p, \qquad \dot{\mathbf{v}}_p = \mathbf{g} - c_d(m_p)\|\mathbf{v}_p\|_2 \mathbf{v}_p + \mathbf{a}_{\text{wake}}(\mathbf{p}_p, \mathbf{p}_A, \mathbf{v}_A, m_p)$$
@@ -156,17 +156,16 @@ $$\sigma_m(\hat{m}_p, v_A) = \sqrt{\sigma_{\text{rel,eff}}^2 + \sigma_{\text{tra
 - **真实室内物理误差层**：$\sigma_{\text{track}}(\hat{m}_p)$ 为 B 机在下洗流剪切层下跟飞的实测水平跟踪标准差（450 级典型值 $0.03\text{--}0.06\text{ m}$）；$\sigma_{\text{servo}}(v_A) = v_A \sigma_{\tau,\text{servo}}$ 为机械爪舵机随机时间抖动映射到水平落点的标准差；$\sigma_{\text{aero}}(\hat{m}_p)$ 为剔除均值后的气动随机散布标准差（随 $\hat{m}_p$ 增大而单调递减）。
 - **定位退化测试层**：纯动捕实飞时相对定位噪声 $\sigma_{\text{rel,eff}} \approx 0.002\text{ m}$；在面向室外 GNSS/UWB 退化场景的在环压力测试中，可显式注入相对定位噪声 $\sigma_{\text{rel}} \approx 0.035\text{ m}$ 或误用绝对公共定位误差 $\sigma_{\text{abs}} \approx 0.212\text{ m}$，用于定量检验“相对不确定度 vs 绝对不确定度”对释放证书可行域的边界影响。
 
-#### 4.1.2 定理 1（精确 Rice/Marcum-Q 最优释放域与 Neyman–Pearson 最优性）
+#### 4.1.2 定理 1（保守 Rice/Marcum-Q 入网口释放域与两类风险约束分离）
 
-设网篮有效几何半径为 $r_{\text{eff}} = r_{\text{basket}} - r_{\text{payload}}$，扣除安全裕度 $r_{\text{margin}} > 0$ 后得到认证捕获半径 $R = r_{\text{eff}} - r_{\text{margin}} > 0$。给定风险容限 $\epsilon \in (0, 1)$（如 $\epsilon = 0.05$）。
+设网篮有效几何半径为 $r_{\text{eff}} = r_{\text{basket}} - r_{\text{payload}}$，扣除安全裕度 $r_{\text{margin}} > 0$ 后得到认证入网半径 $R = r_{\text{eff}} - r_{\text{margin}} > 0$。由于舵机时间抖动误差 $\mathbf{v}_{A,xy}\delta\tau_{\text{servo}}$ 沿飞行方向呈各向异性，记真实水平脱靶协方差为 $\boldsymbol{\Sigma}_m \preceq \sigma_m^2(\hat{m}_p, v_A)\mathbf{I}_2$。明确指出：定理 1 认证的是**载荷落入有效网口圆盘的入网口概率（aperture-entry probability）**，入网后的防弹跳保持率由锥底软网力学决定并在实验中单独统计。
 
-> **定理 1（精确 Rice/Marcum-Q 最优释放域）**：在脱靶分布模型 (2)–(3) 下：
-> 1. 给定估计对准残差 $\hat{\boldsymbol{\delta}} \in \mathbb{R}^2$，载荷精确落入认证捕获圆盘内的条件捕获概率为
->    $$P_c(\hat{\boldsymbol{\delta}}) \triangleq \mathbb{P}\!\left(\|\mathbf{m}\|_2 \le R \mid \hat{\boldsymbol{\delta}}\right) = 1 - Q_1\!\left(\frac{\|\hat{\boldsymbol{\delta}}\|_2}{\sigma_m},\, \frac{R}{\sigma_m}\right) \tag{4}$$
->    其中 $Q_1(a, b) = \int_b^\infty u \exp\!\left(-\frac{u^2 + a^2}{2}\right) I_0(au)\,\mathrm{d}u$ 为一阶 Marcum-Q 函数，$I_0(\cdot)$ 为零阶第一类修正 Bessel 函数。
-> 2. 若 $1 - \exp\!\left(-\frac{R^2}{2\sigma_m^2}\right) < 1 - \epsilon$，则不存在满足 $P_c(\hat{\boldsymbol{\delta}}) \ge 1 - \epsilon$ 的释放点（证书判定不可行，阈值 $T = 0$，强制触发 `ABORT`）；否则存在唯一标量阈值 $T(\epsilon, \hat{m}_p, v_A) \ge 0$ 满足 $Q_1(T/\sigma_m, R/\sigma_m) = \epsilon$，且唯一最大可认证释放域为中心圆盘：
->    $$\mathcal{S}^*(\epsilon, \hat{m}_p, v_A) = \left\{\hat{\boldsymbol{\delta}} \in \mathbb{R}^2 : \|\hat{\boldsymbol{\delta}}\|_2 \le T(\epsilon, \hat{m}_p, v_A)\right\} \tag{5}$$
-> 3. **（Neyman–Pearson 最优性）**：对于任意具有连续非零密度的状态先验 $p(\hat{\boldsymbol{\delta}})$，在所有满足期望失手风险约束 $\int_{\mathcal{S}} [1 - P_c(\hat{\boldsymbol{\delta}})] p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}} \le \alpha_{\text{risk}}$（或逐点风险约束 $1 - P_c(\hat{\boldsymbol{\delta}}) \le \epsilon$）的可测释放决策域 $\mathcal{S} \subset \mathbb{R}^2$ 中，中心圆盘域 $\mathcal{S}^*$ 达到最大释放通过率（及最大勒贝格测度 $\pi T^2$）。
+> **定理 1（Rice/Marcum-Q 入网口释放域）**：在脱靶模型 $\mathbf{m} \sim \mathcal{N}(\hat{\boldsymbol{\delta}}, \boldsymbol{\Sigma}_m)$ 且各向同性方差包络 $\boldsymbol{\Sigma}_m \preceq \sigma_m^2(\hat{m}_p, v_A)\mathbf{I}_2$ 下：
+> 1. 给定估计对准残差 $\hat{\boldsymbol{\delta}} \in \mathbb{R}^2$，条件入网口概率满足保守下界（各向同性高斯 $\boldsymbol{\Sigma}_m = \sigma_m^2\mathbf{I}_2$ 时取等号）：
+>    $$P_{\text{entry}}(\hat{\boldsymbol{\delta}}) \triangleq \mathbb{P}\!\left(\|\mathbf{m}\|_2 \le R \mid \hat{\boldsymbol{\delta}}\right) \ge 1 - Q_1\!\left(\frac{\|\hat{\boldsymbol{\delta}}\|_2}{\sigma_m},\, \frac{R}{\sigma_m}\right) \tag{4}$$
+>    其中 $Q_1(a, b) = \int_b^\infty u \exp\!\left(-\frac{u^2 + a^2}{2}\right) I_0(au)\,\mathrm{d}u$ 为一阶 Marcum-Q 函数。
+> 2. **（逐点风险约束）**：若 $1 - \exp\!\left(-\frac{R^2}{2\sigma_m^2}\right) < 1 - \epsilon$，则无可行释放点（$T_{\text{pw}} = 0$，触发 `ABORT`）；否则存在唯一标量阈值 $T_{\text{pw}}(\epsilon, \hat{m}_p, v_A) \ge 0$ 满足 $Q_1(T_{\text{pw}}/\sigma_m, R/\sigma_m) = \epsilon$，唯一最大逐点可行域为中心圆盘 $\mathcal{S}_{\text{pw}}^* = \{\|\hat{\boldsymbol{\delta}}\|_2 \le T_{\text{pw}}\}$。
+> 3. **（平均风险 Neyman–Pearson 最优性）**：对任意连续正密度先验 $p(\hat{\boldsymbol{\delta}})$ 与平均风险预算 $\alpha_{\text{risk}} > 0$，满足 $\int_{\mathcal{S}} Q_1 p\,\mathrm{d}\hat{\boldsymbol{\delta}} \le \alpha_{\text{risk}}$ 且最大化放行率的域同样为中心圆盘 $\mathcal{S}_{\text{avg}}^* = \{\|\hat{\boldsymbol{\delta}}\|_2 \le T_{\text{avg}}(\alpha_{\text{risk}}, p)\}$，其半径 $T_{\text{avg}}$ 依赖 $\alpha_{\text{risk}}$ 与 $p$，一般不同于逐点半径 $T_{\text{pw}}(\epsilon)$。在线放行闸门采用分布无关的逐点圆盘 $\mathcal{S}_{\text{pw}}^*$。
 
 **证明**：
 **第一步（Rice 分布与 Marcum-Q 精确表达）**：令归一化随机向量 $\tilde{\mathbf{m}} = \mathbf{m}/\sigma_m \sim \mathcal{N}(\tilde{\boldsymbol{\delta}}, \mathbf{I}_2)$，其中 $\tilde{\boldsymbol{\delta}} = \hat{\boldsymbol{\delta}}/\sigma_m$，$a = \|\tilde{\boldsymbol{\delta}}\|_2 \ge 0$，$b = R/\sigma_m > 0$。引入极坐标 $\tilde{\mathbf{m}} = [u\cos\varphi, u\sin\varphi]^\top$，由旋转不变性可设 $\tilde{\boldsymbol{\delta}} = [a, 0]^\top$，对角度 $\varphi \in [0, 2\pi)$ 积分得归一化脱靶半径 $U = \|\tilde{\mathbf{m}}\|_2$ 服从 Rice 分布：
@@ -353,15 +352,16 @@ $$\dot{h}(\mathbf{r}) \ge -\alpha\, h_{\text{rob}}(\hat{\mathbf{r}}) \ge 0, \qqu
 $$h_{w,j}(\mathbf{p}_B) = \mathbf{n}_{w,j}^\top \mathbf{p}_B - d_{w,j} \ge 0 \implies \mathbf{n}_{w,j}^\top \mathbf{v}_B \ge -\alpha_w h_{w,j}(\mathbf{p}_B), \qquad j = 1, \dots, 6 \tag{34}$$
 通过逐平面解析裁剪（Dykstra 交替投影或优先满足机间椭球 CBF 下的安全限幅），在微秒级计算开销内同时保障机间防撞与室内围栏不越界。
 
-#### 4.5.4 定理 4（全闭环系统级安全与概率捕获综合保证）
+#### 4.5.4 定理 4（模型层安全与截止时间一致的入网口概率综合保证）
 
-> **定理 4（全闭环系统级保证）**：考虑采用 C1–C5 完整架构的双四旋翼空中载荷交接系统。若满足：（A1）Chrony 对时误差可忽略且数传单向包龄 $\tau \le d_{\max}$、事件帧独立丢包率为 $p_{\text{loss}}$；（A2）释放前置时间满足闭式边界 (7)；（A3）交接间距 $\Delta z(\hat{m}_p) > c(1+\rho_E)$ 且 B 机基准高度 $z_{B0} > \Delta z_{\text{total}} + z_{\text{floor}}$；（A4）脱靶误差满足正交分解模型 (1)–(3) 且初始相对位置 $\mathbf{r}(0) \in \mathcal{C}$。则在完整任务周期内，系统同时保证：
-> 1. **零碰撞与无死锁**：$\forall t \ge 0$，$h(\mathbf{r}(t)) \ge 0$ 恒成立且对正目标点位于 $h_{\text{rob}} > 0$ 的严格内点（无隐性死锁），同时满载接载最低点 $z_{B,\min} > z_{\text{floor}}$ 不触地；
-> 2. **可证明捕获概率下界**：对任意通过 C1/C2 闸门放行的载荷，考虑 $K$ 帧突发冗余送达概率后的端到端成功拦截概率满足
->    $$\mathbb{P}(\text{Catch} \mid \text{Commit}) \ge (1 - p_{\text{loss}}^K)(1 - \epsilon) \tag{35}$$
-> 3. **异常安全完备性**：当合成不确定度过大导致 $1 - e^{-R^2/(2\sigma_m^2)} < 1 - \epsilon$（证书不可行）或发生物理卡钩/极端断链超时时，系统分别经由 A 机 `ABORT` 或 B 机 $t_{\text{timeout}}$ 熔断转入安全悬停返航，避免单边失步风险。
+> **定理 4（模型层系统综合保证）**：在定理 3 的连续速度层运动学框架下考虑 C1–C5 系统。若满足：（A1）Chrony 对时误差可忽略，实时状态年龄 $\tau(t) \le \tau_{\text{age}}^{\max} = d_{\max} + (k_{\max}+1)T_s$，且事件帧独立丢包率为 $p_{\text{loss}}$；（A2）释放前置时间满足 (7) 且 B 机超时边界满足 $t_{\text{timeout}} = t_0^{\text{sched}} + \Delta\tau_{\text{servo}} + T_{\text{burst}} + d_{\max}$（确保 `COMMIT` 与 `RELEASED` 均有 $K$ 帧可在截止时间前送达）；（A3）$\Delta z(\hat{m}_p) > c(1+\rho_E)$ 且在动量掉高模型下 $z_{B0} > \Delta z_{\text{total}} + z_{\text{floor}}$；（A4）脱靶分布满足 $\boldsymbol{\Sigma}_m \preceq \sigma_m^2\mathbf{I}_2$ 且 $\mathbf{r}(0) \in \mathcal{C}$。则：
+> 1. **速度层零碰撞与无死锁**：在定理 3 的连续速度模型内，$\forall t \ge 0$ 有 $h(\mathbf{r}(t)) \ge 0$ 且对正无死锁（PX4 内环跟踪滞后与采样作为有界扰动通过物理仿真与实飞验证）；标称掉高模型满足 $z_{B,\min} > z_{\text{floor}}$；
+> 2. **截止时间一致的端到端入网口概率下界**：对任意放行任务，考虑双阶段突发在截止时间前送达后的端到端**入网口概率**满足
+>    $$\mathbb{P}(\text{Entry} \mid \text{Commit}) \ge (1 - p_{\text{loss}}^K)^2(1 - \epsilon) \tag{35}$$
+>    （例如 $p_{\text{loss}}=30\%, K=5, \epsilon=0.05$ 下理论下界为 $94.54\%$）；
+> 3. **异常安全完备性**：当证书不可行、实时状态超龄（$\tau > \tau_{\text{age}}^{\max}$，触发零速悬停退避）或发生断链/卡钩超时时，系统经由 A 机 `ABORT` 或 B 机 $t_{\text{timeout}}$ 熔断安全中止，避免单边失步。
 
-**证明**：结论 (1) 直接由定理 2–3 的前向不变性、条件 (A3) 对 $c_{\text{eff}} = c(1+\rho_E)$ 的严格分离以及式 (14)–(18) 的动量掉高净空边界联合推出；结论 (2) 由事件“至少一帧 `COMMIT/RELEASED` 在时序边界 (7) 内抵达”（概率 $\ge 1 - p_{\text{loss}}^K$）与给定送达条件下由定理 1 保证的精确条件捕获事件（概率 $\ge 1 - \epsilon$）的链式法则乘积直接得出；结论 (3) 由定理 1 的可行域判定条件与第 4.2.2 节双边取消/超时熔断机制的完备覆盖性直接保证。证毕。 $\blacksquare$
+**证明**：结论 (1) 由定理 2–3（以 $\tau_{\text{age}}^{\max}$ 参数化）与条件 (A3) 推出；结论 (2) 由双阶段突发帧在截止时间边界内送达概率 $(1 - p_{\text{loss}}^K)^2$ 与定理 1 的入网口概率下界 $1 - \epsilon$ 由链式法则推出；结论 (3) 由定理 1 不可行门禁、超龄悬停退避与双边取消/超时机制保证。证毕。 $\blacksquare$
 
 ---
 
@@ -391,7 +391,7 @@ $$h_{w,j}(\mathbf{p}_B) = \mathbf{n}_{w,j}^\top \mathbf{p}_B - d_{w,j} \ge 0 \im
 | **`Full_Proposed`（本文 C1–C5）** | **100.0% [96.9, 100.0]** | 0.0% | **0.060** | **无 / 无** | **$4.89\text{ m/s}$**（$4.71@500\text{ g}$）/ **$0.81\text{ m}$** |
 | `Abl_StateOnly`（无意图共享） | 40.0% [31.7, 48.9] | 0.0% | 0.230 | 无 / 无 | $4.89\text{ m/s}$ / $0.81\text{ m}$ |
 | `Abl_NoAeroDebias`（无尾流消偏） | 100.0% [96.9, 100.0] | 0.0% | 0.064$^\dagger$ | 无 / 无 | $4.89\text{ m/s}$ / $0.81\text{ m}$ |
-| `Abl_AbsSigma`（误用绝对 $\sigma_{\text{abs}}$） | 0.0% [0.0, 3.1] | **100.0%** | 0.060 | 无 / 无 | —（认证安全弃投） |
+| `Abl_AbsSigma`（误用绝对 $\sigma_{\text{abs}}$） | 0.0% [0.0, 3.1] | **100.0%** | ---（未放行） | 无 / 无 | —（认证安全弃投） |
 | `Ext1_PureBallisticMPC` | 93.3% [87.4, 96.6] | 0.0% | 0.163 | 无 / 无 | $5.15\text{ m/s}$（硬接）/ $0.74\text{ m}$（触地风险） |
 | `Ext2_UndelayedSphericalCBF` | 100.0% [96.9, 100.0] | 0.0% | 0.060 | **破界（$\min h=-0.023$）** / 无 | $4.89\text{ m/s}$ / $0.81\text{ m}$ |
 | `Ext3_FixedPID`（固定阈值硬接） | 40.0% [31.7, 48.9] | 0.0% | 0.230 | 无 / 无 | $5.15\text{ m/s}$（硬接）/ **$0.74\text{ m}$（触地风险）** |
@@ -405,7 +405,7 @@ $$h_{w,j}(\mathbf{p}_B) = \mathbf{n}_{w,j}^\top \mathbf{p}_B - d_{w,j} \ge 0 \im
 | **`Full_Proposed`（本文）** | **100.0% (0.070)** | **100.0% (0.066)** | **100.0% (0.069)** | **100.0% (0.065)** | **100.0% (0.060)** | **100.0% (0.063)** |
 | `Abl_StateOnly` | 100.0% (0.100) | 99.2% (0.120) | 97.5% (0.151) | 85.8% (0.184) | 40.0% (0.230) | **7.5% (0.280)** |
 | `Abl_NoAeroDebias` | 100.0% (0.073) | 100.0% (0.069) | 100.0% (0.070) | 100.0% (0.069) | 100.0% (0.064) | 100.0% (0.067) |
-| `Abl_AbsSigma` | 0.0% (0.070) | 0.0% (0.066) | 0.0% (0.069) | 0.0% (0.065) | 0.0% (0.060) | 0.0% (0.063) |
+| `Abl_AbsSigma` | 0.0% (---) | 0.0% (---) | 0.0% (---) | 0.0% (---) | 0.0% (---) | 0.0% (---) |
 | `Ext1_PureBallisticMPC` | 100.0% (0.088) | 100.0% (0.098) | 100.0% (0.115) | 97.5% (0.136) | 93.3% (0.163) | 77.5% (0.195) |
 | `Ext3_FixedPID` | 100.0% (0.100) | 99.2% (0.120) | 97.5% (0.151) | 85.8% (0.184) | 40.0% (0.230) | **7.5% (0.280)** |
 
@@ -476,12 +476,12 @@ $$h_{w,j}(\mathbf{p}_B) = \mathbf{n}_{w,j}^\top \mathbf{p}_B - d_{w,j} \ge 0 \im
 | :--- | :--- | :--- | :--- |
 | **双机主体** | 机架轴距 / 空重 $M_0$ / 最大推力 $T_{\max}$ | $450\text{ mm}$ / $\approx 2.0\text{ kg}$ / $\ge 42\text{ N}$ | `[待实测回填]` |
 | **机载算力与飞控** | 飞控固件 / 机载伴随计算机 | PX4 + Jetson Orin Nano / RPi 5 | `[待实测回填]` |
-| **A 机释放机构** | 180° 高速金属齿位置舵机 + 微动开关 | 响应 $<0.10\text{ s}/60^\circ$，独立 UBEC，GPIO 硬中断 | $\bar{\tau}_{\text{servo}} = \text{[待填]}\text{ s}, \sigma_{\tau} = \text{[待填]}\text{ s}$ |
-| **B 机接收机构** | 轻质顶部支架 + 锥底松弛软尼龙网 | 开口 $30\text{--}50\text{ cm}$，下垂 $10\text{--}18\text{ cm}$，距桨 $\ge 5\text{ cm}$ | $r_{\text{basket}} = \text{[待填]}\text{ m}, \mathbf{r}_{\text{net}} = \text{[待填]}\text{ m}$ |
-| **盲测载荷** | 同外观短粗圆柱（直径 $6\text{ cm}$，高 $6\text{--}8\text{ cm}$） | 主力 $100/200/300\text{ g}$（可选 $400/500\text{ g}$） | `[实称真值待填]` |
-| **双链路隔离** | Wi-Fi 私有单播 + USB-TTL 点对点数传 | Wi-Fi $50\text{--}60\text{ Hz}$；数传 $115200\text{ bps}, 44\text{ B}, K=5$ | $d_{99} = \text{[待填]}\text{ ms}, |\Delta t_{\text{clk}}| = \text{[待填]}\text{ ms}$ |
+| **A 机释放机构** | 360° 连续舵机机械爪（`timed` 模式） | 独立 UBEC，C2 闭式提前量显式吸收 $\bar{\tau}_{\text{servo}}$ | $\bar{\tau}_{\text{servo}} = \text{[待填]}\text{ s}, \sigma_{\tau} = \text{[待填]}\text{ s}$ |
+| **B 机接收机构** | 轻质顶部支架 + 锥底松弛软尼龙网 | 开口 $30\text{--}50\text{ cm}$，下垂 $10\text{--}18\text{ cm}$，距桨 $\ge 5\text{ cm}$ | $\varnothing 50\text{ cm}, \mathbf{r}_{\text{net}} = [0, 0, -0.27]^\top\text{ m}$（手抛 10/10） |
+| **盲测载荷** | 同外观短粗圆柱（直径 $6\text{ cm}$，高 $6\text{--}8\text{ cm}$） | 主力 $100/200/300\text{ g}$（$500\text{ g}$ 压力工况） | `[实称真值待填]` |
+| **双链路隔离** | Wi-Fi 私有单播 + USB-TTL 点对点数传 | Wi-Fi $50\text{--}60\text{ Hz}$；数传 $115200\text{ bps}, 44\text{ B}, K=5$ | 实测 $6000/6000$ 帧（$0\%$ 丢包），$d_{99}=3.67\text{ ms}, |\Delta t_{\text{clk}}|<0.1\text{ ms}$ |
 | **安全净空配置** | B 机高度 $z_{B0}$ / A 机高度 $z_{A0}$ / $\Delta z(\hat{m}_p)$ | $1.80\text{ m}$ / $3.05\text{--}3.45\text{ m}$ / $1.35\text{--}1.55\text{ m}$ | 满载 $z_{B,\min} = \text{[待填]}\text{ m}$ |
-| **椭球 CBF 参数** | 半轴 $(a, c)$ / 下潜加速度 $a_{\text{dive}}$ | $a=0.70\text{ m}, c=1.10\text{ m}$ / $a_{\text{dive}}=1.6\text{ m/s}^2$ | $\rho_E(0.20\text{ s}) = 0.093$ |
+| **椭球 CBF 参数** | 半轴 $(a, c)$ / 周期 $T_s$ / 下潜 $a_{\text{dive}}$ | $a=0.70\text{ m}, c=1.10\text{ m}, T_s=0.05\text{ s}$ / $1.6\text{ m/s}^2$ | $\rho_E(\tau_{\text{age}}^{\max}{=}0.25\text{ s}) = 0.146, c_{\text{eff}}=1.26\text{ m}$ |
 
 #### 四大实飞验证实验设计（含待填实测数据占位框）
 
@@ -527,7 +527,11 @@ $$h_{w,j}(\mathbf{p}_B) = \mathbf{n}_{w,j}^\top \mathbf{p}_B - d_{w,j} \ge 0 \im
 
 [5] Z. Wang, X. Zhou, C. Xu, and F. Gao, "Geometrically constrained trajectory optimization for multicopters," *IEEE Trans. Robot.*, vol. 38, no. 5, pp. 3259–3278, Oct. 2022.
 
-[6] A. Shankar, S. Elbaum, and C. Detweiler, "In-air exchange of small payloads between multirotor aerial systems," in *Proc. Int. Symp. Exp. Robot. (ISER)*, Springer Proc. Adv. Robot. (SPAR), vol. 11, pp. 628–639, 2020.
+[6] A. Shankar, S. Elbaum, and C. Detweiler, "In-air exchange of small payloads between multirotor aerial systems," in *Proc. Int. Symp. Exp. Robot. (ISER)*, Springer Proc. Adv. Robot. (SPAR), vol. 11, pp. 511–523, 2020.
+
+[6b] A. Shankar, S. Elbaum, and C. Detweiler, "Multirotor in-air payload exchange using onboard vision," *IEEE Robot. Autom. Lett.*, vol. 5, no. 2, pp. 2702–2709, Apr. 2020.
+
+[6c] M. R. H. Siddiqui et al., "AeroBridge: Autonomous mid-air package transfer between multirotor UAVs under downwash and relative localization constraints," *IEEE Robot. Autom. Lett.*, 2024.
 
 [7] G. Loianno and V. Kumar, "Cooperative transportation using small quadrotors using monocular vision and inertial sensing," *IEEE Robot. Autom. Lett.*, vol. 3, no. 2, pp. 680–687, Apr. 2018.
 

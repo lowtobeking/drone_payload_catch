@@ -20,6 +20,8 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -33,6 +35,8 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -46,6 +50,8 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -59,6 +65,8 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -72,6 +80,8 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -85,6 +95,8 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -103,6 +115,8 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -116,6 +130,8 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 100.0,
+            "cond_catch_pct": 99.17,
             "catch_pct": 99.17,
             "ci95_lo": 95.43,
             "ci95_hi": 99.85,
@@ -129,6 +145,8 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 100.0,
+            "cond_catch_pct": 97.5,
             "catch_pct": 97.5,
             "ci95_lo": 92.91,
             "ci95_hi": 99.15,
@@ -142,6 +160,8 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 100.0,
+            "cond_catch_pct": 85.83,
             "catch_pct": 85.83,
             "ci95_lo": 78.48,
             "ci95_hi": 90.96,
@@ -155,6 +175,8 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 100.0,
+            "cond_catch_pct": 40.0,
             "catch_pct": 40.0,
             "ci95_lo": 31.68,
             "ci95_hi": 48.94,
@@ -168,6 +190,8 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 100.0,
+            "cond_catch_pct": 7.5,
             "catch_pct": 7.5,
             "ci95_lo": 4.0,
             "ci95_hi": 13.64,
@@ -186,6 +210,8 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -199,6 +225,8 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -212,6 +240,8 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -225,6 +255,8 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -238,6 +270,8 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -251,6 +285,8 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -269,12 +305,14 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 0.0,
+            "cond_catch_pct": null,
             "catch_pct": 0.0,
             "ci95_lo": 0.0,
             "ci95_hi": 3.1,
             "abort_pct": 100.0,
-            "miss_rmse_m": 0.0703,
-            "miss_std_m": 0.0326,
+            "miss_rmse_m": null,
+            "miss_std_m": null,
             "viol_pct": 0.0,
             "deadlock_pct": 0.0,
             "drop_z_m": 0.716,
@@ -282,12 +320,14 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 0.0,
+            "cond_catch_pct": null,
             "catch_pct": 0.0,
             "ci95_lo": 0.0,
             "ci95_hi": 3.1,
             "abort_pct": 100.0,
-            "miss_rmse_m": 0.0657,
-            "miss_std_m": 0.0313,
+            "miss_rmse_m": null,
+            "miss_std_m": null,
             "viol_pct": 0.0,
             "deadlock_pct": 0.0,
             "drop_z_m": 0.716,
@@ -295,12 +335,14 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 0.0,
+            "cond_catch_pct": null,
             "catch_pct": 0.0,
             "ci95_lo": 0.0,
             "ci95_hi": 3.1,
             "abort_pct": 100.0,
-            "miss_rmse_m": 0.0691,
-            "miss_std_m": 0.0326,
+            "miss_rmse_m": null,
+            "miss_std_m": null,
             "viol_pct": 0.0,
             "deadlock_pct": 0.0,
             "drop_z_m": 0.716,
@@ -308,12 +350,14 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 0.0,
+            "cond_catch_pct": null,
             "catch_pct": 0.0,
             "ci95_lo": 0.0,
             "ci95_hi": 3.1,
             "abort_pct": 100.0,
-            "miss_rmse_m": 0.0652,
-            "miss_std_m": 0.0328,
+            "miss_rmse_m": null,
+            "miss_std_m": null,
             "viol_pct": 0.0,
             "deadlock_pct": 0.0,
             "drop_z_m": 0.716,
@@ -321,12 +365,14 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 0.0,
+            "cond_catch_pct": null,
             "catch_pct": 0.0,
             "ci95_lo": 0.0,
             "ci95_hi": 3.1,
             "abort_pct": 100.0,
-            "miss_rmse_m": 0.0598,
-            "miss_std_m": 0.0284,
+            "miss_rmse_m": null,
+            "miss_std_m": null,
             "viol_pct": 0.0,
             "deadlock_pct": 0.0,
             "drop_z_m": 0.716,
@@ -334,12 +380,14 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 0.0,
+            "cond_catch_pct": null,
             "catch_pct": 0.0,
             "ci95_lo": 0.0,
             "ci95_hi": 3.1,
             "abort_pct": 100.0,
-            "miss_rmse_m": 0.0628,
-            "miss_std_m": 0.029,
+            "miss_rmse_m": null,
+            "miss_std_m": null,
             "viol_pct": 0.0,
             "deadlock_pct": 0.0,
             "drop_z_m": 0.716,
@@ -352,6 +400,8 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -365,6 +415,8 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -378,6 +430,8 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -391,6 +445,8 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 100.0,
+            "cond_catch_pct": 97.5,
             "catch_pct": 97.5,
             "ci95_lo": 92.91,
             "ci95_hi": 99.15,
@@ -404,6 +460,8 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 100.0,
+            "cond_catch_pct": 93.33,
             "catch_pct": 93.33,
             "ci95_lo": 87.39,
             "ci95_hi": 96.58,
@@ -417,6 +475,8 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 100.0,
+            "cond_catch_pct": 77.5,
             "catch_pct": 77.5,
             "ci95_lo": 69.24,
             "ci95_hi": 84.05,
@@ -435,6 +495,8 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -448,6 +510,8 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -461,6 +525,8 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -474,6 +540,8 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -487,6 +555,8 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -500,6 +570,8 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -518,6 +590,8 @@
         "sweep": [
           {
             "delay_s": 0.05,
+            "release_pct": 100.0,
+            "cond_catch_pct": 100.0,
             "catch_pct": 100.0,
             "ci95_lo": 96.9,
             "ci95_hi": 100.0,
@@ -531,6 +605,8 @@
           },
           {
             "delay_s": 0.08,
+            "release_pct": 100.0,
+            "cond_catch_pct": 99.17,
             "catch_pct": 99.17,
             "ci95_lo": 95.43,
             "ci95_hi": 99.85,
@@ -544,6 +620,8 @@
           },
           {
             "delay_s": 0.12,
+            "release_pct": 100.0,
+            "cond_catch_pct": 97.5,
             "catch_pct": 97.5,
             "ci95_lo": 92.91,
             "ci95_hi": 99.15,
@@ -557,6 +635,8 @@
           },
           {
             "delay_s": 0.15,
+            "release_pct": 100.0,
+            "cond_catch_pct": 85.83,
             "catch_pct": 85.83,
             "ci95_lo": 78.48,
             "ci95_hi": 90.96,
@@ -570,6 +650,8 @@
           },
           {
             "delay_s": 0.2,
+            "release_pct": 100.0,
+            "cond_catch_pct": 40.0,
             "catch_pct": 40.0,
             "ci95_lo": 31.68,
             "ci95_hi": 48.94,
@@ -583,6 +665,8 @@
           },
           {
             "delay_s": 0.25,
+            "release_pct": 100.0,
+            "cond_catch_pct": 7.5,
             "catch_pct": 7.5,
             "ci95_lo": 4.0,
             "ci95_hi": 13.64,

@@ -1,0 +1,90 @@
+{
+  "config": {
+    "mode": "paper",
+    "a_alt_m": 3.25,
+    "b_alt_m": 1.8,
+    "delay_s": 0.2
+  },
+  "cases": [
+    {
+      "outcome": "Captured",
+      "released": true,
+      "captured": true,
+      "xy_err_cm": 11.2,
+      "rel_v_mps": null,
+      "min_rel_a_m": 1.587,
+      "min_h_est": 1.081,
+      "z_b_min_m": 1.44,
+      "failsafe": false,
+      "id": "Full_Proposed",
+      "label": "Full Proposed (C1-C5)",
+      "launch_extra": "",
+      "exit_code": 0,
+      "elapsed_s": 136.6
+    },
+    {
+      "outcome": "Captured",
+      "released": true,
+      "captured": true,
+      "xy_err_cm": 8.2,
+      "rel_v_mps": null,
+      "min_rel_a_m": 1.548,
+      "min_h_est": 0.98,
+      "z_b_min_m": 1.26,
+      "failsafe": false,
+      "id": "Abl_StateOnly",
+      "label": "Abl: State-Only (No Intent)",
+      "launch_extra": "use_intent:=false",
+      "exit_code": 0,
+      "elapsed_s": 136.9
+    },
+    {
+      "outcome": "Safe Abort",
+      "released": false,
+      "captured": false,
+      "xy_err_cm": null,
+      "rel_v_mps": null,
+      "min_rel_a_m": 5.026,
+      "min_h_est": 19.877,
+      "z_b_min_m": null,
+      "failsafe": true,
+      "id": "Abl_NoAeroDebias",
+      "label": "Abl: No Aero Debias",
+      "launch_extra": "aero_debias_enable:=false",
+      "exit_code": 0,
+      "elapsed_s": 137.6
+    },
+    {
+      "outcome": "Missed",
+      "released": true,
+      "captured": false,
+      "xy_err_cm": null,
+      "rel_v_mps": null,
+      "min_rel_a_m": 1.47,
+      "min_h_est": 0.786,
+      "z_b_min_m": 1.78,
+      "failsafe": false,
+      "id": "Ext2_UndelayedSphericalCBF",
+      "label": "Ext2: Undelayed Sph. CBF",
+      "launch_extra": "keepout_mode:=cbf keepout_delay_s:=0.0",
+      "exit_code": 0,
+      "elapsed_s": 140.8
+    },
+    {
+      "outcome": "Refused (T=0)",
+      "released": false,
+      "captured": false,
+      "xy_err_cm": null,
+      "rel_v_mps": null,
+      "min_rel_a_m": 1.357,
+      "min_h_est": 0.522,
+      "z_b_min_m": 1.67,
+      "failsafe": false,
+      "id": "Abl_AbsSigma",
+      "label": "Abl: Abs-Sigma (T=0)",
+      "launch_extra": "use_abs_sigma:=true",
+      "exit_code": 0,
+      "elapsed_s": 140.9
+    }
+  ]
+}

@@ -64,7 +64,7 @@
 % Abstract and Index Terms
 % ============================================================================
 \begin{abstract}
-Autonomous mid-air payload handoff between cooperative quadrotors extends multi-stage mission endurance, yet free-fall transfer of visually identical variable-mass payloads ($100\text{--}300\text{ g}$ nominal, up to $500\text{ g}$) over bandwidth-limited, delayed, and lossy telemetry faces four coupled bottlenecks: downwash statistical bias, communication--actuation desynchronization, bidirectional mass transients, and alignment deadlock in delay-compensated Control Barrier Functions (CBFs). We propose a physically isolated, formally certifiable dual-quadrotor handoff framework (C1--C5) decoupling private 5~GHz Wi-Fi self-localization from a 44-byte serial radio link with $K{=}5$ burst redundancy and idempotent deduplication. Specifically, we: (1) orthogonally decouple downwash drift into deterministic bias and zero-mean variance to derive a Neyman--Pearson optimal Rice/Marcum-Q release certificate; (2) establish a carrier-authoritative state machine with bilateral abort/timeout fail-safes; (3) integrate forgetting-factor RLS mass identification, aero-debiased intent sharing, weight-loss forward-pitched escape, and mass-adaptive compliant diving; and (4) derive a velocity-predicted, axis-decoupled ellipsoidal delay-robust CBF with closed-form tightening $\Delta_h(\rho_E){=}2\rho_E{+}\rho_E^2$ and analytic projection. In a seven-method Monte Carlo benchmark ($d\in[0.05,0.25]\text{ s}$), our framework sustains a $100.0\%$ catch rate (vs.\ $40.0\%$ for state-only/PID at $d{=}0.20\text{ s}$), limits alignment push-down to $0.002\text{ m}$, achieves $2.7\text{--}4.0\text{ g}$ mass RMSE in $0.5\text{ s}$, preserves $0.81\text{ m}$ ground clearance at $500\text{ g}$, and guarantees $100\%$ event delivery under $30\%$ packet loss. High-fidelity PX4-1.16/Gazebo physics-in-the-loop trials further confirm $11.1\text{--}13.1\text{ cm}$ blind-catch error under $15\%\text{--}30\%$ loss with zero barrier violations and certified boundary aborts.
+Autonomous mid-air free-fall payload handoff between cooperative quadrotors raises a fundamental decision-and-safety question: when the catcher cannot observe the payload after release and only receives delayed, lossy telemetry, under what conditions should the carrier release so that the catcher can still safely intercept? Addressing visually identical variable-mass payloads ($100\text{--}300\text{ g}$ nominal, with $500\text{ g}$ stress analysis) over a bandwidth-limited link exposes four coupled bottlenecks: downwash statistical bias, communication--actuation desynchronization, bidirectional mass transients, and alignment deadlock in delay-compensated Control Barrier Functions (CBFs). We propose a physically isolated dual-quadrotor handoff framework (C1--C5) decoupling private 5~GHz Wi-Fi self-localization from a 44-byte serial radio link with $K{=}5$ burst redundancy and idempotent deduplication. Specifically, we: (1) orthogonally decouple downwash drift into deterministic bias and zero-mean variance to derive a conservative Rice/Marcum-Q aperture-entry release certificate; (2) establish a carrier-authoritative state machine with deadline-consistent bilateral abort/timeout fail-safes absorbing continuous-rotation servo latency; (3) integrate forgetting-factor RLS mass identification, aero-debiased intent sharing, weight-loss forward-pitched escape, and mass-adaptive compliant diving; and (4) derive a velocity-predicted, axis-decoupled ellipsoidal delay-robust CBF parameterized by the maximum effective state age $\tau_{\text{age}}^{\max}$ with closed-form tightening $\Delta_h(\rho_E){=}2\rho_E{+}\rho_E^2$, analytic projection, and stale-state hover fallback. In a seven-method Monte Carlo benchmark ($d\in[0.05,0.25]\text{ s}$), our framework sustains a $100.0\%$ catch rate (vs.\ $40.0\%$ for state-only/PID at $d{=}0.20\text{ s}$), limits alignment push-down to $0.002\text{ m}$, achieves $2.7\text{--}4.0\text{ g}$ nominal RLS RMSE in $0.5\text{ s}$, maintains $1.01\text{--}1.23\text{ m}$ ground clearance across $100\text{--}300\text{ g}$ ($0.81\text{ m}$ nominal stress clearance at $500\text{ g}$ from $z_{B0}{=}1.80\text{ m}$), and achieves $\ge 99.6\%$ empirical deadline-met event delivery up to $30\%$ packet loss (theoretical $99.76\%$). Representative PX4-1.16/Gazebo physics-in-the-loop cases further demonstrate $11.1\text{--}13.1\text{ cm}$ blind-catch error under $15\%\text{--}30\%$ loss with zero barrier violations and certified boundary aborts.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -89,11 +89,11 @@ Nevertheless, transitioning mid-air free-fall handoff from idealized laboratory 
 
 To resolve these four challenges holistically, this paper presents a unified hardware--software framework with formal safety and probabilistic capture guarantees. The main contributions are fivefold:
 \begin{itemize}
-  \item \textbf{Physically Isolated Dual-Link Architecture and Redundant Protocol:} We decouple private 5~GHz Wi-Fi motion-capture self-localization from a compact 44-byte USB-TTL serial radio link (sole inter-UAV channel) with sub-millisecond Chrony synchronization, $K=5$ burst redundancy for critical events (\texttt{COMMIT}/\texttt{RELEASED}/\texttt{ABORT}), idempotent deduplication, a high-speed servo light-latch gripper with microswitch interrupt, and a self-centering slack conical soft-net receiver.
-  \item \textbf{Downwash-Decoupled Exact Rice/Marcum-Q Release Certificate (C1, Theorem~\ref{thm:rice}):} We orthogonally decompose aerodynamic drift into deterministic mean bias (fed forward into intent sharing) and zero-mean stochastic variance inside a two-layer uncertainty model, establishing an exact Marcum-Q conditional capture bound and proving Neyman--Pearson optimality of the centered disk release region.
-  \item \textbf{Delay-Absorbing Authoritative Release Protocol (C2):} We formulate a carrier-authoritative state machine with a closed-form release lead time bound absorbing communication delay, mean servo lag, and burst duration, reinforced by a carrier abort window, catcher timeout fail-safe, and purely ballistic post-release interception without motion-capture payload feedback.
-  \item \textbf{Online Mass Identification, Weight-Loss Escape, and Momentum-Verified Soft Catching (C3--C4):} We integrate forgetting-factor RLS mass estimation, aero-debiased intent sharing, carrier $-\hat{m}_p g$ feedforward with forward-pitched escape, mass-adaptive vertical spacing, gentle compliant diving, and mass-scheduled admittance catching compatible with standard PX4 inner loops (Phase~3) and optional dual-timescale INDI (Phase~4).
-  \item \textbf{Velocity-Predicted Axis-Decoupled Ellipsoidal Delay-Robust CBF (C5, Theorems~\ref{thm:cbf_tight}--\ref{thm:closed_loop}):} Leveraging delay-free local catcher state and first-order carrier velocity prediction, we compress position uncertainty to second-order acceleration bounds, prove closed-form barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$, axis-wise derivative bounding with strict forward invariance and closed-form analytic half-space projection, 6-plane indoor geofence CBFs, and closed-loop system guarantees.
+  \item \textbf{Physically Isolated Dual-Link Architecture and Redundant Protocol:} We decouple private 5~GHz Wi-Fi motion-capture self-localization from a compact 44-byte serial radio link (sole inter-UAV channel) with sub-millisecond Chrony synchronization, $K=5$ burst redundancy for critical events (\texttt{COMMIT}/\texttt{RELEASED}/\texttt{ABORT}) preserving original event timestamps, idempotent deduplication, a 360$^\circ$ continuous-rotation servo light-latch gripper (with timed release calibration), and a self-centering slack conical soft-net receiver.
+  \item \textbf{Downwash-Decoupled Rice/Marcum-Q Aperture-Entry Release Certificate (C1, Theorem~\ref{thm:rice}):} We orthogonally decompose aerodynamic drift into deterministic mean bias (fed forward into intent sharing) and zero-mean stochastic variance inside a two-layer uncertainty model, establishing a conservative Marcum-Q lower bound on aperture-entry probability (exact under isotropic Gaussian dispersion) and distinguishing pointwise versus average-risk disk optimality.
+  \item \textbf{Delay-Absorbing Authoritative Release Protocol (C2):} We formulate a carrier-authoritative state machine with closed-form release lead and timeout bounds explicitly absorbing communication delay, calibrated continuous-servo latency, and burst duration, reinforced by a carrier abort window, catcher timeout fail-safe, and purely ballistic post-release interception without motion-capture payload feedback.
+  \item \textbf{Online Mass Identification, Weight-Loss Escape, and Momentum-Verified Soft Catching (C3--C4):} We integrate forgetting-factor RLS mass estimation (with pre-flight hover thrust bias zeroing), aero-debiased intent sharing, carrier $-\hat{m}_p g$ feedforward with forward-pitched escape, mass-adaptive vertical spacing, gentle compliant diving, and mass-scheduled admittance catching compatible with standard PX4 inner loops (Phase~3, $100\text{--}300\text{ g}$) and optional dual-timescale INDI (Phase~4, $400\text{--}500\text{ g}$).
+  \item \textbf{State-Age Velocity-Predicted Axis-Decoupled Ellipsoidal CBF (C5, Theorems~\ref{thm:cbf_tight}--\ref{thm:closed_loop}):} Leveraging delay-free local catcher state, first-order carrier velocity prediction, and the maximum effective state age $\tau_{\text{age}}^{\max}=d_{\max}+(k_{\max}+1)T_s$, we compress position uncertainty to second-order acceleration bounds, prove closed-form barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$, axis-wise derivative bounding with velocity-layer forward invariance, closed-form analytic projection, stale-state hover fallback, and deadline-consistent end-to-end entry guarantees.
 \end{itemize}
 
 The remainder of this paper is organized as follows. Section~\ref{sec:related} reviews related literature and contrasts existing works. Section~\ref{sec:system} details the isolated dual-link hardware architecture, 44-byte telemetry protocol, and actuator/payload dynamics. Section~\ref{sec:method} develops C1--C5 and proves Theorems~\ref{thm:rice}--\ref{thm:closed_loop}. Section~\ref{sec:exp} presents the seven-method Monte Carlo benchmark, high-fidelity PX4-1.16/Gazebo physics-in-the-loop validation, and indoor flight evaluation protocol. Section~\ref{sec:conclusion} concludes the paper.
@@ -108,7 +108,7 @@ The remainder of this paper is organized as follows. Section~\ref{sec:related} r
 Agile quadrotor trajectory optimization based on differential flatness and minimum-snap polynomials \cite{mellinger2011minimum} enabled early demonstrations of single-quadrotor ball juggling \cite{muller2011juggling}, cooperative multi-quadrotor net-based throwing and catching \cite{ritz2012cooperative}, and onboard vision-guided flight through narrow gaps \cite{falanga2017aggressive}. More recently, geometrically constrained MINCO trajectory optimization \cite{wang2022geometrically} and flexible-terminal catching planners have significantly improved real-time interception of fast-moving targets. However, these methods primarily consider known lightweight spheres under near-zero-latency global state feedback and lack an analytical probabilistic release certificate guaranteeing a certified capture probability under coupled aerodynamic, actuator, and localization uncertainties.
 
 \subsection{Dual-UAV Mid-Air Handoff and Constrained Communication}
-Mid-air cargo transfer between multirotors has been investigated to extend operational range. Shankar \emph{et al.} \cite{shankar2020inair} demonstrated outdoor in-air exchange of small payloads ($\sim 60\text{ g}$) using a deployed string and mechanical snatching mechanism, analyzing safe corridors and abort procedures. Related cooperative aerial transport works have addressed multi-UAV slung-load geometric control and vision-based coordination \cite{loianno2018cooperative,sreenath2013geometric}, focusing on persistent physical coupling rather than transient free-fall handoff. In contrast to indoor testbeds that share full motion-capture states over high-rate Wi-Fi/DDS, real-world inter-UAV links suffer from tight bandwidth, $50\text{--}250\text{ ms}$ latency, and packet loss, necessitating compact binary protocols, intent prediction, and loss-tolerant event handshakes.
+Mid-air cargo transfer between multirotors has been investigated to extend operational range. Shankar \emph{et al.} \cite{shankar2020inair} demonstrated outdoor in-air exchange of small payloads ($\sim 60\text{ g}$) using a deployed string and mechanical snatching mechanism, and subsequently extended the system to vision-guided autonomous handoff with a rigid support boom \cite{shankar2020vision}. More recently, AeroBridge \cite{aerobridge2024} analyzed downwash interactions and relative localization during dual-UAV aerial transfer. Related cooperative aerial transport works have addressed multi-UAV slung-load geometric control and vision-based coordination \cite{loianno2018cooperative,sreenath2013geometric}, focusing on persistent physical coupling rather than transient free-fall handoff. In contrast to mechanical contact docking or indoor testbeds that share full motion-capture states over high-rate Wi-Fi/DDS, our work specifically targets contactless \emph{free-fall handoff} with \emph{zero post-release payload observation} under delayed, lossy narrowband telemetry, formalizing the exact release-admissibility conditions and reachable safety margins.
 
 \subsection{Close-Proximity Downwash and Delay-Robust CBFs}
 Vertically stacked multirotors experience severe rotor-to-rotor aerodynamic downwash. Preiss \emph{et al.} \cite{preiss2017downwash} modeled downwash avoidance using anisotropic ellipsoidal envelopes in swarm trajectory planning, while Shi \emph{et al.} introduced Neural-Swarm \cite{shi2020neuralswarm} and Neural-Swarm2 \cite{shi2022neuralswarm2} to learn close-proximity interaction residuals. Yet purely learned compensators do not furnish hard safety invariants. Control Barrier Functions (CBFs) and CBF-based Quadratic Programs (CBF-QPs) \cite{ames2017cbf,ames2019cbf,wang2017safety} establish rigorous forward invariance for safety-critical multi-robot systems. Extensions to sampled-data input delays \cite{singletary2020cbf} and time-delay control barrier functionals \cite{kiss2023cbf} have recently emerged; however, applying isotropic first-order velocity delay bounds to vertically stacked dual-UAV handoff triggers severe alignment deadlock. Our unilateral-delay velocity-predicted ellipsoidal CBF eliminates this deadlock while providing a microsecond closed-form projection.
@@ -151,7 +151,7 @@ Smeur \emph{et al.} \cite{smeur2016adaptive} & Adaptive INDI attitude & No & No 
 \begin{figure*}[t]
   \centering
   \includePaperFigure{../../report/paper_figures/fig_system_architecture.pdf}{\textwidth}{Physically Isolated Dual-Link Hardware Topology and Integrated C1--C5 Control Architecture}
-  \caption{Overall dual-quadrotor mid-air payload handoff architecture: (a) physically isolated dual-link indoor hardware topology combining private 5~GHz Wi-Fi unicast self-localization, a 44-byte serial radio link as the sole inter-UAV coordination channel, an offline-only payload ground-truth recorder, a 180$^\circ$ microswitch-instrumented gripper, and a self-centering slack conical soft net; (b) integrated C1--C5 onboard decision, control, and delay-robust safety dataflow.}
+  \caption{Overall dual-quadrotor mid-air payload handoff architecture: (a) physically isolated dual-link indoor hardware topology combining private 5~GHz Wi-Fi unicast self-localization, a 44-byte serial radio link as the sole inter-UAV coordination channel, an offline-only payload ground-truth recorder, a 360$^\circ$ continuous-rotation servo gripper, and a self-centering slack conical soft net; (b) integrated C1--C5 onboard decision, control, and delay-robust safety dataflow.}
   \label{fig:sys_arch}
 \end{figure*}
 
@@ -164,7 +164,7 @@ Both aerial platforms are 450-class quadrotors with empty mass $M_0 \approx 2.0\
 \end{enumerate}
 
 \subsection{44-Byte Compact Binary Protocol and \texorpdfstring{$K=5$}{K=5} Burst Redundancy}
-Table~\ref{tab:protocol} specifies the exact 44-byte little-endian binary frame format. At $115200\text{ bps}$ (10 bits/byte), each frame occupies $t_{\text{wire}} \approx 3.82\text{ ms} < 4\text{ ms}$ on the serial bus. Routine \texttt{STATE}/\texttt{INTENT} frames ($15\text{--}20\text{ Hz}$) follow latest-overwrites-oldest semantics, bridged seamlessly by velocity forward prediction during isolated drops. Conversely, critical event frames (\texttt{COMMIT}, \texttt{RELEASED}, \texttt{ABORT}) employ \emph{burst redundancy}: Carrier~A transmits $K=5$ consecutive frames carrying an identical \texttt{seq\_id} at $25\text{--}33\text{ Hz}$ ($\Delta t_{\text{tx}}=0.03\text{ s}$, $T_{\text{burst}}=(K-1)\Delta t_{\text{tx}}=0.12\text{ s}$). Under independent packet drop probability $p_{\text{loss}}$, total event loss drops to $p_{\text{loss}}^K$ ($10^{-5}$ even at $p_{\text{loss}}=10\%$). Catcher~B maintains \texttt{last\_seq\_id} for idempotent deduplication (suppressing duplicate state transitions while refreshing packet age). Upon microswitch interrupt at physical detachment, Carrier~A preempts the periodic queue to immediately dispatch a \texttt{RELEASED} burst carrying hardware-timestamped $(t_0, \mathbf{p}_0, \mathbf{v}_0)$.
+Table~\ref{tab:protocol} specifies the exact 44-byte little-endian binary frame format. At $115200\text{ bps}$ (10 bits/byte), each frame occupies $t_{\text{wire}} \approx 3.82\text{ ms} < 4\text{ ms}$ on the serial bus. Routine \texttt{STATE}/\texttt{INTENT} frames ($15\text{--}20\text{ Hz}$, period $T_s\in[50,67]\text{ ms}$) follow latest-overwrites-oldest semantics, bridged by velocity forward prediction within the bounded state-age horizon. Conversely, critical event frames (\texttt{COMMIT}, \texttt{RELEASED}, \texttt{ABORT}) employ \emph{burst redundancy}: Carrier~A constructs a single canonical event packet and retransmits the \emph{exact same 44-byte payload} $K=5$ consecutive times at $25\text{--}33\text{ Hz}$ ($\Delta t_{\text{tx}}=0.03\text{ s}$, $T_{\text{burst}}=(K-1)\Delta t_{\text{tx}}=0.12\text{ s}$). Retaining the original \texttt{seq\_id}, \texttt{t\_send}, and \texttt{t\_rel\_sched} across retransmissions guarantees that any surviving frame preserves the exact scheduled or estimated release instant without timestamp drift: in \texttt{COMMIT}, \texttt{t\_send} is $t_{\text{commit}}$ and \texttt{t\_rel\_sched} encodes $t_0^{\text{sched}}-t_{\text{commit}}$ (ms); in \texttt{RELEASED}, \texttt{t\_send} records the calibrated detachment timestamp $t_0$, \texttt{p\_A}/\texttt{v\_A} carry the detachment state $(\mathbf{p}_0,\mathbf{v}_0)$, and \texttt{t\_rel\_sched} is set to $0$. Under independent packet drop probability $p_{\text{loss}}$ and a deadline budget $T_{\text{budget}}\ge d_{\max}$, the number of frames eligible to arrive before the deadline is $K_{\text{eff}}=\min(K,\lfloor(T_{\text{budget}}-d_{\max})/\Delta t_{\text{tx}}\rfloor+1)$, giving deadline-met event delivery probability $1-p_{\text{loss}}^{K_{\text{eff}}}$. Catcher~B maintains \texttt{last\_seq\_id} for idempotent deduplication (suppressing duplicate state transitions while refreshing packet age).
 
 \begin{table}[t]
 \centering
@@ -178,23 +178,23 @@ Table~\ref{tab:protocol} specifies the exact 44-byte little-endian binary frame 
 \textbf{Field} & \textbf{Size} & \textbf{Type} & \textbf{Description / Resolution} \\
 \midrule
 \texttt{magic} & 2\,B & \texttt{uint8[2]} & Frame header \texttt{0xAA, 0x55} \\
-\texttt{seq\_id} & 2\,B & \texttt{uint16} & Monotonic ID for idempotent deduplication \\
+\texttt{seq\_id} & 2\,B & \texttt{uint16} & Monotonic ID (fixed across $K{=}5$ burst) \\
 \texttt{type|phase} & 1\,B & \texttt{uint8} & High 4-bit msg type; low 4-bit FSM phase \\
-\texttt{t\_send} & 8\,B & \texttt{float64} & Chrony-synced TX timestamp (s) \\
-\texttt{p\_A} & 12\,B & \texttt{float32[3]} & Carrier A NED position (m) \\
-\texttt{v\_A} & 12\,B & \texttt{float32[3]} & Carrier A NED velocity (m/s) \\
+\texttt{t\_send} & 8\,B & \texttt{float64} & Event/TX timestamp (s); equals $t_0$ in \texttt{RELEASED} \\
+\texttt{p\_A} & 12\,B & \texttt{float32[3]} & Carrier A NED position (m); $\mathbf{p}_0$ in \texttt{RELEASED} \\
+\texttt{v\_A} & 12\,B & \texttt{float32[3]} & Carrier A NED velocity (m/s); $\mathbf{v}_0$ in \texttt{RELEASED} \\
 \texttt{m\_hat} & 2\,B & \texttt{uint16} & RLS mass estimate $\hat{m}_p$ (1\,g resolution) \\
-\texttt{t\_rel\_sched} & 3\,B & \texttt{uint24} & Scheduled release offset from \texttt{t\_send} (ms) \\
+\texttt{t\_rel\_sched} & 3\,B & \texttt{uint24} & $t_0^{\text{sched}}-t_{\text{send}}$ in \texttt{COMMIT} (ms); 0 in \texttt{RELEASED} \\
 \texttt{crc16} & 2\,B & \texttt{uint16} & CRC-16/CCITT-FALSE (\texttt{0x1021}/\texttt{0xFFFF}) \\
 \midrule
-\textbf{Total} & \textbf{44\,B} & --- & Wire time $<4\text{ ms}$ at $115200\text{ bps}$ \\
+\textbf{Total} & \textbf{44\,B} & --- & Identical bytes retransmitted in burst; $<4\text{ ms}$ wire \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
 
 \subsection{Gripper, Cylindrical Payload, and Slack Conical Soft-Net Modeling}
-\emph{1) Carrier~A 180$^\circ$ Light-Latch Gripper:} A 180$^\circ$ high-speed metal-gear position servo ($<0.10\text{ s}/60^\circ$, powered by an isolated $5\text{ V}/6\text{ V}$ UBEC) drives symmetric low-friction jaws that open at least $1.5\text{--}2.0\text{ cm}$ wider than the payload diameter and lightly engage a shallow top groove, eliminating asymmetric friction snagging. An embedded microswitch connected to companion-computer GPIO timestamps true physical release $t_0$. The PWM-to-detachment latency is modeled as $\tau_{\text{servo}} = \bar{\tau}_{\text{servo}} + \delta\tau_{\text{servo}}$ with $\Exp[\delta\tau_{\text{servo}}]=0$, $\operatorname{Var}(\delta\tau_{\text{servo}})=\sigma_{\tau,\text{servo}}^2$, and $\abs{\delta\tau_{\text{servo}}}\le \Delta\tau_{\text{servo}}$ (typical $\bar{\tau}_{\text{servo}}\approx 0.06\text{ s}$, $\sigma_{\tau,\text{servo}}\in[0.015,0.030]\text{ s}$).
+\emph{1) Carrier~A 360$^\circ$ Continuous-Rotation Servo Gripper:} On the physical 450-class carrier, a 360$^\circ$ continuous-rotation servo (powered via an isolated $5\text{ V}/6\text{ V}$ UBEC, operated in calibrated \texttt{timed} actuation mode) drives symmetric low-friction jaws that open at least $1.5\text{--}2.0\text{ cm}$ wider than the payload diameter and lightly engage a shallow top groove, eliminating asymmetric snagging. Because continuous-rotation servos exhibit non-negligible mechanical release latency relative to fast positional servos, our C2 protocol explicitly absorbs the bench-calibrated PWM-to-detachment delay $\tau_{\text{servo}} = \bar{\tau}_{\text{servo}} + \delta\tau_{\text{servo}}$ with $\Exp[\delta\tau_{\text{servo}}]=0$, $\operatorname{Var}(\delta\tau_{\text{servo}})=\sigma_{\tau,\text{servo}}^2$, and $\abs{\delta\tau_{\text{servo}}}\le \Delta\tau_{\text{servo}}$ (nominal simulation baseline $\bar{\tau}_{\text{servo}}=0.06\text{ s}$, $\sigma_{\tau,\text{servo}}\in[0.015,0.030]\text{ s}$; physical continuous-servo $\bar{\tau}_{\text{servo}}$ measured on the bench prior to flight, with an optional microswitch interrupt interface supported identically by the codec).
 
 \emph{2) Visually Identical Short Cylindrical Payloads:} 3D-printed hollow foam-wrapped cylinders (diameter $6\text{ cm}$, height $6\text{--}8\text{ cm}$, aspect ratio $1:1$ to $1.5:1$, $r_{\text{payload}}=0.03\text{ m}$) house internal steel ballast for $m_p \in \{100, 200, 300\}\text{ g}$ (Phase~3 nominal) up to $\{400, 500\}\text{ g}$ (Phase~4 optional). Their compact geometry minimizes tumble-induced drag cross-section variation. In NED coordinates ($z$ downward), post-release ballistic dynamics are
 \begin{align}
@@ -212,79 +212,73 @@ where $\mathbf{g}=[0,0,g]^\top$ ($g=9.81\text{ m/s}^2$) and $c_d(m_p)=\frac{\rho
 \section{Delay-Robust and Uncertainty-Aware Handoff Methodology}
 \label{sec:method}
 
-\subsection{C1: Downwash Orthogonal Decomposition and Exact Rice/Marcum-Q Release Certificate}
+\subsection{C1: Downwash Orthogonal Decomposition and Rice/Marcum-Q Aperture-Entry Certificate}
 \label{subsec:c1}
-To preserve exact statistical validity under strong rotor downwash, we orthogonally decompose the aerodynamic horizontal landing offset $\Delta\mathbf{p}_{\text{aero}} \in \R^2$ into a deterministic mean drift and zero-mean isotropic Gaussian dispersion:
+To preserve statistical validity under strong rotor downwash, we orthogonally decompose the aerodynamic horizontal landing offset $\Delta\mathbf{p}_{\text{aero}} \in \R^2$ into a deterministic mean drift and zero-mean random dispersion:
 \begin{align}
   \Delta\mathbf{p}_{\text{aero}} &= \boldsymbol{\mu}_{\text{aero}}(\hat{m}_p, \mathbf{v}_A) + \boldsymbol{\eta}_{\text{aero}}, \nonumber\\
   \boldsymbol{\eta}_{\text{aero}} &\sim \mathcal{N}\!\left(\mathbf{0},\, \sigma_{\text{aero}}^2(\hat{m}_p)\mathbf{I}_2\right).
   \label{eq:aero_decomp}
 \end{align}
-Here $\boldsymbol{\mu}_{\text{aero}}(\hat{m}_p, \mathbf{v}_A)$ is obtained from offline motion-capture grid calibration and injected as feedforward debiasing into C3 intent sharing, while $\sigma_{\text{aero}}^2(\hat{m}_p)$ enters the probabilistic release certificate. In the debiased landing frame, letting $\hat{\boldsymbol{\delta}} = \mathbf{p}_{\text{land},xy}^{\text{pred}} - \mathbf{p}_{\text{net},xy} \in \R^2$ denote the estimated horizontal alignment residual, the true horizontal miss vector $\mathbf{m} \in \R^2$ satisfies
-\begin{equation}
-  \mathbf{m} \sim \mathcal{N}\!\left(\hat{\boldsymbol{\delta}},\, \sigma_m^2(\hat{m}_p, v_A)\mathbf{I}_2\right),
-  \label{eq:miss_dist}
-\end{equation}
-with a two-layer composite standard deviation:
+Here $\boldsymbol{\mu}_{\text{aero}}(\hat{m}_p, \mathbf{v}_A)$ is obtained from offline motion-capture grid calibration and injected as feedforward debiasing into C3 intent sharing, while $\sigma_{\text{aero}}^2(\hat{m}_p)$ enters the probabilistic release certificate. Note that servo release timing jitter $\delta\tau_{\text{servo}}$ induces a predominantly along-track horizontal error $\mathbf{v}_{A,xy}\delta\tau_{\text{servo}}$ with rank-1 covariance $\sigma_{\tau,\text{servo}}^2 \mathbf{v}_{A,xy}\mathbf{v}_{A,xy}^\top$, making the true horizontal miss covariance $\boldsymbol{\Sigma}_m$ generally anisotropic when $v_A>0$. By bounding $\boldsymbol{\Sigma}_m \preceq \sigma_m^2(\hat{m}_p, v_A)\mathbf{I}_2$ with the composite isotropic envelope
 \begin{align}
   \sigma_m^2(\hat{m}_p, v_A) &= \sigma_{\text{rel,eff}}^2 + \sigma_{\text{track}}^2(\hat{m}_p) \nonumber\\
   &\quad + \sigma_{\text{servo}}^2(v_A) + \sigma_{\text{aero}}^2(\hat{m}_p),
   \label{eq:sigma_m}
 \end{align}
-combining the \emph{physical indoor error layer}---tracking std $\sigma_{\text{track}}(\hat{m}_p) \in [0.03,0.06]\text{ m}$, servo-jitter horizontal std $\sigma_{\text{servo}}(v_A)=v_A\sigma_{\tau,\text{servo}}$, and aero dispersion $\sigma_{\text{aero}}(\hat{m}_p)$---with the \emph{localization degradation layer} ($\sigma_{\text{rel,eff}}\approx 0.002\text{ m}$ under pure MoCap, or injectable $\sigma_{\text{rel}}\approx 0.035\text{ m}$ vs.\ absolute $\sigma_{\text{abs}}\approx 0.212\text{ m}$ for outdoor degradation tests).
+where $\sigma_{\text{servo}}(v_A)=v_A\sigma_{\tau,\text{servo}}$, the debiased miss vector $\mathbf{m}\in\R^2$ satisfies $\mathbf{m}\sim\mathcal{N}(\hat{\boldsymbol{\delta}}, \boldsymbol{\Sigma}_m)$ with $\boldsymbol{\Sigma}_m\preceq \sigma_m^2\mathbf{I}_2$ (reducing to exact isotropy $\mathbf{m}\sim\mathcal{N}(\hat{\boldsymbol{\delta}}, \sigma_m^2\mathbf{I}_2)$ when $v_A\to 0$ or along-track jitter is small). Here $\sigma_{\text{track}}(\hat{m}_p) \in [0.03,0.06]\text{ m}$ and $\sigma_{\text{aero}}(\hat{m}_p)$ form the \emph{physical indoor error layer}, while $\sigma_{\text{rel,eff}}$ forms the \emph{localization degradation layer} ($\approx 0.002\text{ m}$ under pure MoCap, or injectable $\sigma_{\text{rel}}\approx 0.035\text{ m}$ vs.\ $\sigma_{\text{abs}}\approx 0.212\text{ m}$ for outdoor degradation tests).
 
-Let $r_{\text{eff}} = r_{\text{basket}} - r_{\text{payload}}$ and $R = r_{\text{eff}} - r_{\text{margin}} > 0$ be the certified capture radius, and let $\epsilon \in (0,1)$ (e.g., $\epsilon=0.05$) be the risk tolerance.
+Let $r_{\text{eff}} = r_{\text{basket}} - r_{\text{payload}}$ and $R = r_{\text{eff}} - r_{\text{margin}} > 0$ be the certified aperture-entry radius, and let $\epsilon \in (0,1)$ (e.g., $\epsilon=0.05$) be the pointwise entry-miss tolerance. Explicitly, Theorem~\ref{thm:rice} certifies \emph{aperture entry} ($\norm{\mathbf{m}}\le R$); post-entry retention without bounce-out is governed by the slack conical net mechanics and validated separately in experiments.
 
-\begin{theorem}[Exact Rice/Marcum-Q Optimal Release Domain]
+\begin{theorem}[Rice/Marcum-Q Aperture-Entry Release Domain]
 \label{thm:rice}
-Under the miss-vector model \eqref{eq:miss_dist}--\eqref{eq:sigma_m}:
+Under the debiased Gaussian miss-vector model $\mathbf{m}\sim\mathcal{N}(\hat{\boldsymbol{\delta}}, \boldsymbol{\Sigma}_m)$ with isotropic variance envelope $\boldsymbol{\Sigma}_m\preceq \sigma_m^2(\hat{m}_p,v_A)\mathbf{I}_2$ in \eqref{eq:sigma_m}:
 \begin{enumerate}
-  \item For any estimated residual $\hat{\boldsymbol{\delta}} \in \R^2$, the exact conditional capture probability is
+  \item For any estimated residual $\hat{\boldsymbol{\delta}} \in \R^2$, the conditional aperture-entry probability satisfies
   \begin{equation}
-    P_c(\hat{\boldsymbol{\delta}}) \triangleq \Prob\!\left(\norm{\mathbf{m}} \le R \mid \hat{\boldsymbol{\delta}}\right) = 1 - Q_1\!\left(\frac{\norm{\hat{\boldsymbol{\delta}}}}{\sigma_m},\, \frac{R}{\sigma_m}\right),
+    P_{\text{entry}}(\hat{\boldsymbol{\delta}}) \triangleq \Prob\!\left(\norm{\mathbf{m}} \le R \mid \hat{\boldsymbol{\delta}}\right) \ge 1 - Q_1\!\left(\frac{\norm{\hat{\boldsymbol{\delta}}}}{\sigma_m},\, \frac{R}{\sigma_m}\right),
     \label{eq:marcum}
   \end{equation}
-  where $Q_1(a,b) = \int_b^\infty u \exp\!\left(-\frac{u^2+a^2}{2}\right) I_0(au)\,\mathrm{d}u$ is the first-order Marcum-Q function and $I_0(\cdot)$ is the zeroth-order modified Bessel function of the first kind.
-  \item If $1 - \exp(-R^2/(2\sigma_m^2)) < 1 - \epsilon$, no release point is certifiable ($T=0$, triggering \texttt{ABORT}). Otherwise, there exists a unique threshold $T(\epsilon,\hat{m}_p,v_A)\ge 0$ solving $Q_1(T/\sigma_m, R/\sigma_m)=\epsilon$, and the unique maximal certifiable release region is the centered disk
+  with equality whenever $\boldsymbol{\Sigma}_m=\sigma_m^2\mathbf{I}_2$, where $Q_1(a,b) = \int_b^\infty u \exp\!\left(-\frac{u^2+a^2}{2}\right) I_0(au)\,\mathrm{d}u$ is the first-order Marcum-Q function.
+  \item \emph{(Pointwise Risk Constraint)} If $1 - \exp(-R^2/(2\sigma_m^2)) < 1 - \epsilon$, no release point is certifiable ($T_{\text{pw}}=0$, triggering \texttt{ABORT}). Otherwise, there exists a unique threshold $T_{\text{pw}}(\epsilon,\hat{m}_p,v_A)\ge 0$ solving $Q_1(T_{\text{pw}}/\sigma_m, R/\sigma_m)=\epsilon$, and the unique maximal release region satisfying the pointwise risk bound $Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m, R/\sigma_m)\le \epsilon$ is the centered disk
   \begin{equation}
-    \mathcal{S}^*(\epsilon,\hat{m}_p,v_A) = \left\{\hat{\boldsymbol{\delta}} \in \R^2 : \norm{\hat{\boldsymbol{\delta}}} \le T(\epsilon,\hat{m}_p,v_A)\right\}.
+    \mathcal{S}_{\text{pw}}^*(\epsilon,\hat{m}_p,v_A) = \left\{\hat{\boldsymbol{\delta}} \in \R^2 : \norm{\hat{\boldsymbol{\delta}}} \le T_{\text{pw}}(\epsilon,\hat{m}_p,v_A)\right\}.
     \label{eq:release_disk}
   \end{equation}
-  \item \emph{(Neyman--Pearson Optimality)} For any continuous positive prior density $p(\hat{\boldsymbol{\delta}})$, among all measurable release domains $\mathcal{S}\subset\R^2$ satisfying the average miss-risk constraint $\int_{\mathcal{S}}[1-P_c(\hat{\boldsymbol{\delta}})]p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}}\le\alpha_{\text{risk}}$ (or pointwise risk $1-P_c(\hat{\boldsymbol{\delta}})\le\epsilon$), the centered disk $\mathcal{S}^*$ maximizes the release acceptance probability (and achieves maximal Lebesgue measure $\pi T^2$).
+  \item \emph{(Average-Risk Neyman--Pearson Optimality)} For any continuous positive prior density $p(\hat{\boldsymbol{\delta}})$ and average risk budget $\alpha_{\text{risk}}>0$, among all measurable release domains $\mathcal{S}\subset\R^2$ satisfying $\int_{\mathcal{S}}Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m, R/\sigma_m)p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}}\le\alpha_{\text{risk}}$, the release-acceptance-maximizing domain is also a centered disk $\mathcal{S}_{\text{avg}}^*=\{\hat{\boldsymbol{\delta}}:\norm{\hat{\boldsymbol{\delta}}}\le T_{\text{avg}}(\alpha_{\text{risk}},p)\}$, whose radius $T_{\text{avg}}$ depends on both $\alpha_{\text{risk}}$ and $p(\hat{\boldsymbol{\delta}})$ (and in general differs from $T_{\text{pw}}(\epsilon)$).
 \end{enumerate}
 \end{theorem}
 
 \begin{proof}
-\emph{Step 1 (Rice Density):} Define $\tilde{\mathbf{m}} = \mathbf{m}/\sigma_m \sim \mathcal{N}(\tilde{\boldsymbol{\delta}}, \mathbf{I}_2)$ with $a=\norm{\tilde{\boldsymbol{\delta}}}\ge 0$ and $b=R/\sigma_m>0$. By rotational invariance, align $\tilde{\boldsymbol{\delta}}=[a,0]^\top$ and transform to polar coordinates $\tilde{\mathbf{m}}=[u\cos\varphi, u\sin\varphi]^\top$. Integrating over $\varphi\in[0,2\pi)$ yields the Rice probability density $f_U(u;a) = u\exp(-(u^2+a^2)/2)I_0(au)$ for $U=\norm{\tilde{\mathbf{m}}}$, whence $P_c(\hat{\boldsymbol{\delta}}) = \int_0^b f_U(u;a)\,\mathrm{d}u = 1 - Q_1(a,b)$, proving \eqref{eq:marcum}.
+\emph{Step 1 (Rice Density and Conservative Envelope):} When $\boldsymbol{\Sigma}_m=\sigma_m^2\mathbf{I}_2$, define $\tilde{\mathbf{m}} = \mathbf{m}/\sigma_m \sim \mathcal{N}(\tilde{\boldsymbol{\delta}}, \mathbf{I}_2)$ with $a=\norm{\tilde{\boldsymbol{\delta}}}\ge 0$ and $b=R/\sigma_m>0$. By rotational invariance, aligning $\tilde{\boldsymbol{\delta}}=[a,0]^\top$ and integrating in polar coordinates $\tilde{\mathbf{m}}=[u\cos\varphi, u\sin\varphi]^\top$ over $\varphi\in[0,2\pi)$ yields the Rice density $f_U(u;a) = u\exp(-(u^2+a^2)/2)I_0(au)$ for $U=\norm{\tilde{\mathbf{m}}}$, whence $\Prob(\norm{\mathbf{m}}\le R\mid\hat{\boldsymbol{\delta}})=1-Q_1(a,b)$. For general $\boldsymbol{\Sigma}_m\preceq \sigma_m^2\mathbf{I}_2$, writing $\mathbf{m}'=\mathbf{m}+\mathbf{w}$ with independent $\mathbf{w}\sim\mathcal{N}(\mathbf{0}, \sigma_m^2\mathbf{I}_2-\boldsymbol{\Sigma}_m)$ implies by Anderson's unimodality inequality for centrally symmetric convex sets (the disk $\{\norm{\mathbf{x}}\le R\}$) that $\Prob(\norm{\mathbf{m}}\le R\mid\hat{\boldsymbol{\delta}})\ge \Prob(\norm{\mathbf{m}'}\le R\mid\hat{\boldsymbol{\delta}})=1-Q_1(a,b)$, proving \eqref{eq:marcum}.
 
-\emph{Step 2 (Strict Monotonicity and Uniqueness):} Differentiating $Q_1(a,b)$ with respect to $a>0$ under the integral sign (justified by dominated convergence) and using $\frac{\mathrm{d}}{\mathrm{d}z}I_0(z)=I_1(z)$ and $\frac{\mathrm{d}}{\mathrm{d}u}[uI_1(au)]=auI_0(au)$ \cite{nuttall1975integrals}:
-\begin{align*}
-  \frac{\partial Q_1(a,b)}{\partial a}
-  &= \int_b^\infty u\exp\!\left(-\frac{u^2+a^2}{2}\right) \\
-  &\quad\times \left[u I_1(au) - a I_0(au)\right]\mathrm{d}u.
-\end{align*}
-Let $g(u) = -u\exp(-(u^2+a^2)/2)I_1(au)$. Direct differentiation gives $g'(u) = u\exp(-(u^2+a^2)/2)[u I_1(au) - a I_0(au)]$. Since $I_1(z)\sim e^z/\sqrt{2\pi z}$ as $z\to\infty$, $\lim_{u\to\infty}g(u)=0$, and the Fundamental Theorem of Calculus yields
+\emph{Step 2 (Strict Monotonicity and Pointwise Uniqueness):} Differentiating $Q_1(a,b)$ with respect to $a>0$ under the integral sign and using $\frac{\mathrm{d}}{\mathrm{d}z}I_0(z)=I_1(z)$ and $\frac{\mathrm{d}}{\mathrm{d}u}[uI_1(au)]=auI_0(au)$ \cite{nuttall1975integrals} yields
 \begin{equation}
   \frac{\partial Q_1(a,b)}{\partial a} = b \exp\!\left(-\frac{a^2+b^2}{2}\right) I_1(ab) > 0, \quad \forall a>0, b>0.
   \label{eq:q1_mono}
 \end{equation}
-Thus $Q_1(a,b)$ is strictly increasing in $a$ with $Q_1(0,b)=e^{-b^2/2}$ and $\lim_{a\to\infty}Q_1(a,b)=1$. If $1-e^{-b^2/2}<1-\epsilon$, then $P_c(\hat{\boldsymbol{\delta}})<1-\epsilon$ everywhere. Otherwise, the Intermediate Value Theorem and \eqref{eq:q1_mono} yield a unique $a^*\ge 0$ solving $Q_1(a^*,b)=\epsilon$, setting $T=a^*\sigma_m$ and $\mathcal{S}^*=\{\hat{\boldsymbol{\delta}}:P_c(\hat{\boldsymbol{\delta}})\ge 1-\epsilon\}$.
+Thus $Q_1(a,b)$ is strictly increasing in $a$ with $Q_1(0,b)=e^{-b^2/2}$ and $\lim_{a\to\infty}Q_1(a,b)=1$. If $1-e^{-b^2/2}<1-\epsilon$, no point satisfies $Q_1\le\epsilon$. Otherwise, the Intermediate Value Theorem and \eqref{eq:q1_mono} yield a unique $a^*\ge 0$ solving $Q_1(a^*,b)=\epsilon$, setting $T_{\text{pw}}=a^*\sigma_m$ and maximizing Lebesgue area $\pi T_{\text{pw}}^2$ over all pointwise-feasible sets.
 
-\emph{Step 3 (Neyman--Pearson Optimality):} Consider maximizing $\int_{\R^2}\phi(\hat{\boldsymbol{\delta}})p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}}$ over $\phi:\R^2\to[0,1]$ subject to $\int_{\R^2}\phi(\hat{\boldsymbol{\delta}})Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m, b)p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}}\le\alpha_{\text{risk}}$. By the generalized Neyman--Pearson lemma \cite{neyman1933problem}, an optimal decision rule has the likelihood-ratio form $\phi^*(\hat{\boldsymbol{\delta}})=\mathbb{I}\{1/Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m,b)\ge \eta'\}$, because $[\phi^*-\phi][1-\eta' Q_1]\ge 0$ pointwise. By strict monotonicity \eqref{eq:q1_mono}, $Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m,b)\le 1/\eta'$ holds if and only if $\norm{\hat{\boldsymbol{\delta}}}\le T$. For the pointwise constraint $Q_1\le\epsilon$, every feasible set satisfies $\mathcal{S}\subseteq\mathcal{S}^*$, uniquely maximizing area $\pi T^2$.
+\emph{Step 3 (Average-Risk Neyman--Pearson Optimality):} Maximizing $\int_{\R^2}\phi(\hat{\boldsymbol{\delta}})p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}}$ over $\phi:\R^2\to[0,1]$ subject to $\int_{\R^2}\phi(\hat{\boldsymbol{\delta}})Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m, b)p(\hat{\boldsymbol{\delta}})\,\mathrm{d}\hat{\boldsymbol{\delta}}\le\alpha_{\text{risk}}$ yields by the generalized Neyman--Pearson lemma \cite{neyman1933problem} the optimal rule $\phi^*(\hat{\boldsymbol{\delta}})=\mathbb{I}\{Q_1(\norm{\hat{\boldsymbol{\delta}}}/\sigma_m,b)\le 1/\eta'\}$, where $\eta'>0$ is chosen to meet the budget $\alpha_{\text{risk}}$ under $p(\hat{\boldsymbol{\delta}})$. By strict monotonicity \eqref{eq:q1_mono}, this defines a centered disk $\norm{\hat{\boldsymbol{\delta}}}\le T_{\text{avg}}(\alpha_{\text{risk}},p)$.
 \end{proof}
 
-Thanks to strict monotonicity \eqref{eq:q1_mono}, bisection over $[0, R+3\sigma_m]$ converges to $10^{-9}\text{ m}$ in 30 iterations ($<0.2\text{ ms}$ onboard).
+In our onboard release gate, we enforce the distribution-free pointwise disk $\mathcal{S}_{\text{pw}}^*$ (denoted $T(\epsilon,\hat{m}_p,v_A)\equiv T_{\text{pw}}$ hereafter). Thanks to \eqref{eq:q1_mono}, bisection over $[0, R+3\sigma_m]$ converges to $10^{-9}\text{ m}$ in 30 iterations ($<0.2\text{ ms}$ onboard).
 
 \subsection{C2: Delay-Absorbing Authoritative State Machine and Fail-Safes}
 \label{subsec:c2}
-Carrier~A retains sole release authority across the deterministic finite-state machine: $\texttt{CLIMB}\to\texttt{ALIGN}\to\texttt{FORMATION}\to\texttt{COMMIT}\to\texttt{DIVE/ESCAPE}\to\texttt{CAPTURED/ABORTED}\to\texttt{LANDING}$. Once $\norm{\hat{\boldsymbol{\delta}}}\le T(\epsilon,\hat{m}_p,v_A)$ holds continuously for $t_{\text{hold}}=0.30\text{ s}$, Carrier~A enters \texttt{COMMIT} at $t_{\text{commit}}$, locks $t_0^{\text{sched}} = t_{\text{commit}} + \text{release\_lead}$, and emits $K=5$ redundant \texttt{COMMIT} frames spanning $T_{\text{burst}}=(K-1)\Delta t_{\text{tx}}=0.12\text{ s}$. To guarantee that at least one frame reaches Catcher~B before physical detachment while absorbing mean servo latency $\bar{\tau}_{\text{servo}}$ and safety margin $T_{\text{margin}}$, the release lead time must satisfy
+Carrier~A retains sole release authority across the deterministic finite-state machine: $\texttt{CLIMB}\to\texttt{ALIGN}\to\texttt{FORMATION}\to\texttt{COMMIT}\to\texttt{DIVE/ESCAPE}\to\texttt{CAPTURED/ABORTED}\to\texttt{LANDING}$. Once $\norm{\hat{\boldsymbol{\delta}}}\le T(\epsilon,\hat{m}_p,v_A)$ holds continuously for $t_{\text{hold}}=0.30\text{ s}$, Carrier~A enters \texttt{COMMIT} at $t_{\text{commit}}$, locks $t_0^{\text{sched}} = t_{\text{commit}} + \text{release\_lead}$, and emits $K=5$ redundant \texttt{COMMIT} frames spanning $T_{\text{burst}}=(K-1)\Delta t_{\text{tx}}=0.12\text{ s}$. To guarantee that all $K$ frames of the \texttt{COMMIT} burst are eligible to arrive before physical detachment while absorbing calibrated mean servo latency $\bar{\tau}_{\text{servo}}$ and safety margin $T_{\text{margin}}$, the release lead time must satisfy
 \begin{equation}
   \text{release\_lead} > d_{\max} + \max\!\left(\bar{\tau}_{\text{servo}},\, T_{\text{burst}}\right) + T_{\text{margin}}.
   \label{eq:lead_bound}
 \end{equation}
-With $d_{\max}=0.20\text{ s}$, $\bar{\tau}_{\text{servo}}=0.06\text{ s}$, $T_{\text{burst}}=0.12\text{ s}$, and $T_{\text{margin}}=0.05\text{ s}$, the lower bound is $0.37\text{ s}$, motivating $\text{release\_lead}=0.40\text{ s}$. Carrier~A issues the PWM command at $t_{\text{pwm}} = t_0^{\text{sched}} - \bar{\tau}_{\text{servo}}$ and enforces near-zero horizontal acceleration during $[t_{\text{pwm}}-0.20\text{ s}, t_{\text{pwm}}]$ to prevent payload swing.
+With $d_{\max}=0.20\text{ s}$, nominal baseline $\bar{\tau}_{\text{servo}}=0.06\text{ s}$, $T_{\text{burst}}=0.12\text{ s}$, and $T_{\text{margin}}=0.05\text{ s}$, the lower bound is $0.37\text{ s}$, motivating $\text{release\_lead}=0.40\text{ s}$ (for a physical 360$^\circ$ continuous servo with larger bench-measured $\bar{\tau}_{\text{servo}}$, $\text{release\_lead}$ is automatically scaled upward by \eqref{eq:lead_bound}). Carrier~A issues the PWM command at $t_{\text{pwm}} = t_0^{\text{sched}} - \bar{\tau}_{\text{servo}}$ and enforces near-zero horizontal acceleration during $[t_{\text{pwm}}-0.20\text{ s}, t_{\text{pwm}}]$ to prevent payload swing.
 
-Bilateral fail-safes eliminate state splits: (i) prior to the \emph{safe abort boundary} $t_{\text{abort}} = t_{\text{pwm}} - d_{\max}$, Carrier~A cancels actuation and broadcasts a $K=5$ \texttt{ABORT} burst if the certificate or CBF violates constraints; (ii) if Catcher~B does not receive a microswitch-triggered \texttt{RELEASED} confirmation by $t_{\text{timeout}} = t_0^{\text{sched}} + d_{\max} + \Delta\tau_{\text{servo}}$ (indicating mechanical snag or complete link outage), it aborts diving and climbs to a safe hover. Once \texttt{RELEASED} arrives with $(t_0, \mathbf{p}_0, \mathbf{v}_0, \hat{m}_p)$, Catcher~B performs purely ballistic interception without any motion-capture payload input:
+Bilateral fail-safes eliminate state splits: (i) prior to the \emph{safe abort boundary} $t_{\text{abort}} = t_{\text{pwm}} - d_{\max} - T_{\text{burst}}$, Carrier~A cancels actuation and broadcasts a $K=5$ \texttt{ABORT} burst if the certificate or CBF violates constraints; (ii) Catcher~B waits for a \texttt{RELEASED} confirmation until the deadline-consistent timeout
+\begin{equation}
+  t_{\text{timeout}} = t_0^{\text{sched}} + \Delta\tau_{\text{servo}} + T_{\text{burst}} + d_{\max}.
+  \label{eq:timeout_bound}
+\end{equation}
+Explicitly including $T_{\text{burst}}$ in \eqref{eq:timeout_bound} ensures that even if detachment occurs at the latest allowable instant $t_0^{\text{sched}}+\Delta\tau_{\text{servo}}$ and the first $K-1$ frames are lost, the $K$-th frame arriving at maximum latency $d_{\max}$ still meets the deadline ($K_{\text{eff,R}}=K$). If no \texttt{RELEASED} frame arrives by $t_{\text{timeout}}$, Catcher~B aborts diving and climbs to a safe hover. Once \texttt{RELEASED} arrives with $(t_0, \mathbf{p}_0, \mathbf{v}_0, \hat{m}_p)$, Catcher~B performs purely ballistic interception without any motion-capture payload input:
 \begin{align}
   \dot{\mathbf{v}}_p &= \mathbf{g} - c_d(\hat{m}_p)\norm{\mathbf{v}_p}\mathbf{v}_p, \nonumber\\
   \mathbf{p}_{\text{land},xy}^{\text{pred}}(t_c) &= \mathbf{p}_{p,xy}(t_c) + \boldsymbol{\mu}_{\text{aero}}(\hat{m}_p,\mathbf{v}_{0,xy}).
@@ -299,13 +293,13 @@ During \texttt{CLIMB} and \texttt{ALIGN/FORMATION}, Carrier~A estimates total ma
   \hat{M}_{\text{tot},k} &= \clip\Big(\hat{M}_{\text{tot},k-1} + K_k(y_k-\phi_k\hat{M}_{\text{tot},k-1}), \nonumber\\
   &\qquad\qquad M_0{+}m_{\min},\, M_0{+}m_{\max}\Big), \label{eq:rls_upd}
 \end{align}
-yielding $\hat{m}_{p,k}=\hat{M}_{\text{tot},k}-M_0$ within $0.5\text{ s}$ ($\le \pm 20\text{ g}$ accuracy at $50\text{ Hz}$). Carrier~A broadcasts $\hat{m}_p$ alongside the aero-debiased landing intent trajectory:
+yielding $\hat{m}_{p,k}=\hat{M}_{\text{tot},k}-M_0$ within $0.5\text{ s}$ (simulation RMSE $2.7\text{--}4.0\text{ g}$ under calibrated thrust-scale mapping). Because a $1\%$ thrust-scale error on a $2.2\text{ kg}$ quadrotor maps to $\approx 22\text{ g}$ of static mass bias, physical flight deployment performs a pre-flight unloaded hover calibration to zero out the empty-vehicle thrust-to-throttle offset before payload pickup. Carrier~A broadcasts $\hat{m}_p$ alongside the aero-debiased landing intent trajectory:
 \begin{align}
   \mathbf{p}_{\text{intent}}(t) &= \mathbf{p}_{A,xy}(t_{\text{send}}) + \mathbf{v}_{A,xy}(t_{\text{send}})(t - t_{\text{send}} + t_f) \nonumber\\
   &\quad + \boldsymbol{\mu}_{\text{aero}}(\hat{m}_p,\mathbf{v}_{A,xy}),
   \label{eq:intent}
 \end{align}
-eliminating both the velocity-proportional delay bias $\mathbf{b}=\mathbf{v}_{A,xy}d$ of state-only tracking and the deterministic downwash drift. At the microswitch detachment instant, Carrier~A injects an immediate weight-loss thrust feedforward $\Delta f_{T,A}=-\hat{m}_p g$ (suppressing $500\text{ g}$ upward jump from $2.45\text{ m/s}^2$ to $<0.10\text{ m}$ altitude overshoot) and executes a \emph{forward-pitched accelerating climb escape} ($a_{A,x}>0$, climbing upward), strictly forbidding pitch-up braking that would direct downwash onto the falling payload and Catcher~B.
+eliminating both the velocity-proportional delay bias $\mathbf{b}=\mathbf{v}_{A,xy}d$ of state-only tracking and the deterministic downwash drift. At the calibrated detachment instant $t_0$, Carrier~A injects an immediate weight-loss thrust feedforward $\Delta f_{T,A}=-\hat{m}_p g$ (suppressing $500\text{ g}$ upward jump from $2.45\text{ m/s}^2$ to $<0.10\text{ m}$ altitude overshoot) and executes a \emph{forward-pitched accelerating climb escape} ($a_{A,x}>0$, climbing upward), strictly forbidding pitch-up braking that would direct downwash onto the falling payload and Catcher~B.
 
 \subsection{C4: Mass-Adaptive Spacing, Momentum-Verified Diving, and Soft Catching}
 \label{subsec:c4}
@@ -316,20 +310,20 @@ Using the shared mass estimate $\hat{m}_p$, the vertical separation is scheduled
 \end{equation}
 widening clearance to $1.55\text{ m}$ for $100\text{ g}$ light loads (attenuating downwash shear) and reducing it to $1.35\text{ m}$ for $500\text{ g}$ heavy loads (bounding impact momentum while staying above the tightened CBF bound $c_{\text{eff}}\le 1.26\text{ m}$).
 
-For the worst-case $500\text{ g}$ catch ($M_0=2.0\text{ kg}$, $m_p=0.5\text{ kg}$, $\Delta z_0=1.35\text{ m}$) with gentle compliant diving $a_{\text{dive}}=1.6\text{ m/s}^2$:
+To evaluate ground-clearance limits (measured at the catcher body-frame center relative to the arena floor), we analyze the $500\text{ g}$ heavy-load \emph{model stress case} ($M_0=2.0\text{ kg}$, $m_p=0.5\text{ kg}$, $\Delta z_0=1.35\text{ m}$) under gentle compliant diving $a_{\text{dive}}=1.6\text{ m/s}^2$:
 \begin{align}
   t_c &= \sqrt{\frac{2\Delta z_0}{g - a_{\text{dive}}}} \approx 0.573\text{ s},\; \Delta z_{\text{dive}} = \tfrac{1}{2}a_{\text{dive}}t_c^2 \approx 0.263\text{ m}, \\
   \eta_v &= \frac{|v_{Bz}^-|}{|v_{pz}^-|} = \frac{a_{\text{dive}}}{g} \approx 16.3\%, \\
   v_{Bz}^+ &= \frac{M_0 v_{Bz}^- + m_p v_{pz}^-}{M_0+m_p} \approx -1.86\text{ m/s},
 \end{align}
-where $|v_{pz}^-|=gt_c\approx 5.62\text{ m/s}$ and $|v_{Bz}^-|=a_{\text{dive}}t_c\approx 0.92\text{ m/s}$ (upward positive). With conservative upward braking $a_{\text{brake}}=3.8\text{ m/s}^2$ (reserving roll/pitch authority), control lag $\tau_{\text{lag}}=0.08\text{ s}$, and net sag $\Delta z_{\text{sag}}\approx 0.120\text{ m}$, total vertical sink is
+where $|v_{pz}^-|=gt_c\approx 5.62\text{ m/s}$ and $|v_{Bz}^-|=a_{\text{dive}}t_c\approx 0.92\text{ m/s}$ (upward positive). With conservative upward braking $a_{\text{brake}}=3.8\text{ m/s}^2$ (reserving roll/pitch authority), actuator/control lag $\tau_{\text{lag}}=0.08\text{ s}$, and net sag $\Delta z_{\text{sag}}\approx 0.120\text{ m}$, total nominal vertical sink is
 \begin{equation}
-  \Delta z_{\text{total}} = \Delta z_{\text{dive}} + |v_{Bz}^+|\tau_{\text{lag}} + \frac{(v_{Bz}^+)^2}{2a_{\text{brake}}} + \Delta z_{\text{sag}} \approx 0.99\text{ m}.
+  \Delta z_{\text{total}} = \Delta z_{\text{dive}} + |v_{Bz}^+|\tau_{\text{lag}} + \frac{(v_{Bz}^+)^2}{2a_{\text{brake}}} + \Delta z_{\text{sag}} \approx 0.987\text{ m}.
   \label{eq:sink_total}
 \end{equation}
-Elevating Catcher~B cruise altitude to $z_{B0}=1.80\text{ m}$ ($[1.7,1.9]\text{ m}$) ensures $z_{B,\min}\ge 0.81\text{ m}$ above ground, while Carrier~A cruises at $z_{A0}=z_{B0}+\Delta z(\hat{m}_p)\in[3.05,3.45]\text{ m}$ inside a $4.2\text{--}4.5\text{ m}$ ceiling arena. Prior to impact, Catcher~B schedules vertical admittance gains $(K_d(\hat{m}_p), D_d(\hat{m}_p))$ and arms a $+\hat{m}_p g$ thrust feedforward triggered on IMU impact detection. In our Phase~3 journal baseline ($100\text{--}300\text{ g}$), the standard PX4 high-bandwidth rate inner loop combined with the self-centering slack conical net stably rejects catch transients without firmware modification; Phase~4 optionally overlays bidirectional DShot and dual-timescale INDI \cite{smeur2016adaptive} for extreme $500\text{ g}$ rim impacts.
+For our primary Phase~3 flight regime ($100\text{--}300\text{ g}$), the same model yields ample clearance $z_{B,\min}\in[1.01,1.23]\text{ m}$ from $z_{B0}=1.80\text{ m}$. At the $500\text{ g}$ stress limit, $z_{B0}=1.80\text{ m}$ gives a nominal minimum altitude of $0.813\text{ m}$ (only $1.3\text{ cm}$ above the $0.80\text{ m}$ floor, dropping to $0.713\text{ m}$ if $z_{B0}=1.70\text{ m}$); thus $500\text{ g}$ is treated strictly as a model stress envelope requiring $z_{B0}\ge 1.85\text{--}1.90\text{ m}$ and verified braking authority ($a_{\text{brake}},\tau_{\text{lag}}$) in Phase~4. Carrier~A cruises at $z_{A0}=z_{B0}+\Delta z(\hat{m}_p)\in[3.05,3.45]\text{ m}$ inside a $4.2\text{--}4.5\text{ m}$ ceiling arena. Prior to impact, Catcher~B schedules vertical admittance gains $(K_d(\hat{m}_p), D_d(\hat{m}_p))$ and arms a $+\hat{m}_p g$ thrust feedforward triggered on IMU impact detection. In our Phase~3 journal baseline ($100\text{--}300\text{ g}$), the standard PX4 high-bandwidth rate inner loop combined with the self-centering slack conical net stably rejects catch transients without firmware modification; Phase~4 optionally overlays bidirectional DShot and dual-timescale INDI \cite{smeur2016adaptive} for extreme $500\text{ g}$ rim impacts.
 
-\subsection{C5: Velocity-Predicted Axis-Decoupled Ellipsoidal Delay-Robust CBF}
+\subsection{C5: State-Age Velocity-Predicted Axis-Decoupled Ellipsoidal CBF}
 \label{subsec:c5}
 Let $\mathbf{r}(t) = \mathbf{p}_A(t) - \mathbf{p}_B(t) \in \R^3$ and define the anisotropic ellipsoidal safety barrier with semi-axes $a=0.70\text{ m}$ and $c=1.10\text{ m}$:
 \begin{align}
@@ -337,22 +331,27 @@ Let $\mathbf{r}(t) = \mathbf{p}_A(t) - \mathbf{p}_B(t) \in \R^3$ and define the 
   h(\mathbf{r}) &= \mathbf{r}^\top\mathbf{P}\mathbf{r} - 1 = \norm{\mathbf{P}^{1/2}\mathbf{r}}^2 - 1,
   \label{eq:cbf_def}
 \end{align}
-defining the safe set $\mathcal{C}=\{\mathbf{r}\in\R^3 : h(\mathbf{r})\ge 0\}$. Because Catcher~B observes its own state $\mathbf{p}_B(t)$ delay-free via local Wi-Fi MoCap, communication latency $\tau = t - t_{\text{send}} \in [0, d_{\max}]$ affects only Carrier~A telemetry. Catcher~B computes the first-order velocity-predicted state:
+defining the safe set $\mathcal{C}=\{\mathbf{r}\in\R^3 : h(\mathbf{r})\ge 0\}$. Because Catcher~B observes its own state $\mathbf{p}_B(t)$ delay-free via local Wi-Fi MoCap, telemetry staleness affects only Carrier~A's state. Crucially, between periodic $15\text{--}20\text{ Hz}$ state updates (period $T_s\in[50,67]\text{ ms}$) with up to $k_{\max}$ consecutive dropped frames, the actual zero-order-hold \emph{state age} $\tau(t) = t - t_{\text{send}}^{\text{last}}$ reaches
+\begin{equation}
+  \tau(t) \le \tau_{\text{age}}^{\max} \triangleq d_{\max} + (k_{\max}+1)T_s.
+  \label{eq:state_age}
+\end{equation}
+Using the latest received $(\mathbf{p}_A(t-\tau),\mathbf{v}_A(t-\tau))$, Catcher~B computes the first-order velocity-predicted state:
 \begin{align}
   \hat{\mathbf{p}}_A(t) &= \mathbf{p}_A(t-\tau) + \mathbf{v}_A(t-\tau)\tau, \nonumber\\
   \hat{\mathbf{v}}_A(t) &= \mathbf{v}_A(t-\tau), \qquad \hat{\mathbf{r}}(t)=\hat{\mathbf{p}}_A(t)-\mathbf{p}_B(t).
   \label{eq:vel_pred}
 \end{align}
-Assuming bounded carrier acceleration $\norm{\mathbf{a}_{A,xy}(s)}\le a_{A,xy}^{\max}$ and $\abs{a_{A,z}(s)}\le a_{A,z}^{\max}$, define $\mathbf{e}_r=\mathbf{r}-\hat{\mathbf{r}}$, $\mathbf{e}_v=\mathbf{v}_A-\hat{\mathbf{v}}_A$, and the anisotropic normalized error bounds:
+Assuming bounded carrier acceleration $\norm{\mathbf{a}_{A,xy}(s)}\le a_{A,xy}^{\max}$ and $\abs{a_{A,z}(s)}\le a_{A,z}^{\max}$, define $\mathbf{e}_r=\mathbf{r}-\hat{\mathbf{r}}$, $\mathbf{e}_v=\mathbf{v}_A-\hat{\mathbf{v}}_A$, and the state-age-parameterized anisotropic normalized error bounds:
 \begin{align}
-  \rho_E &\triangleq \sqrt{\left(\frac{\frac{1}{2}a_{A,xy}^{\max}d_{\max}^2}{a}\right)^2 + \left(\frac{\frac{1}{2}a_{A,z}^{\max}d_{\max}^2}{c}\right)^2}, \nonumber\\
-  \rho_v &\triangleq \sqrt{\left(\frac{a_{A,xy}^{\max}d_{\max}}{a}\right)^2 + \left(\frac{a_{A,z}^{\max}d_{\max}}{c}\right)^2}.
+  \rho_E &\triangleq \sqrt{\left(\frac{\frac{1}{2}a_{A,xy}^{\max}(\tau_{\text{age}}^{\max})^2}{a}\right)^2 + \left(\frac{\frac{1}{2}a_{A,z}^{\max}(\tau_{\text{age}}^{\max})^2}{c}\right)^2}, \nonumber\\
+  \rho_v &\triangleq \sqrt{\left(\frac{a_{A,xy}^{\max}\tau_{\text{age}}^{\max}}{a}\right)^2 + \left(\frac{a_{A,z}^{\max}\tau_{\text{age}}^{\max}}{c}\right)^2}.
   \label{eq:rho_bounds}
 \end{align}
 
 \begin{theorem}[Closed-Form Ellipsoidal Barrier Tightening]
 \label{thm:cbf_tight}
-Under $\tau\in[0,d_{\max}]$ and bounded carrier acceleration, define the tightened barrier
+Under bounded state age $\tau(t)\in[0,\tau_{\text{age}}^{\max}]$ and bounded carrier acceleration, define the tightened barrier
 \begin{equation}
   h_{\text{rob}}(\hat{\mathbf{r}}) \triangleq \hat{\mathbf{r}}^\top\mathbf{P}\hat{\mathbf{r}} - 1 - \Delta_h(\rho_E), \qquad \Delta_h(\rho_E) \triangleq 2\rho_E + \rho_E^2.
   \label{eq:h_rob}
@@ -361,7 +360,7 @@ Then at every instant $t$: (i) $h_{\text{rob}}(\hat{\mathbf{r}}(t))\ge 0 \implie
 \end{theorem}
 
 \begin{proof}
-By Taylor's theorem with integral remainder, $\mathbf{e}_r(t)=\int_{t-\tau}^t(t-s)\mathbf{a}_A(s)\,\mathrm{d}s$ and $\mathbf{e}_v(t)=\int_{t-\tau}^t\mathbf{a}_A(s)\,\mathrm{d}s$, yielding axis-wise bounds $\norm{\mathbf{e}_{r,xy}}\le\frac{1}{2}a_{A,xy}^{\max}d_{\max}^2$, $\abs{e_{r,z}}\le\frac{1}{2}a_{A,z}^{\max}d_{\max}^2$, $\norm{\mathbf{e}_{v,xy}}\le a_{A,xy}^{\max}d_{\max}$, and $\abs{e_{v,z}}\le a_{A,z}^{\max}d_{\max}$. Consequently,
+By Taylor's theorem with integral remainder, $\mathbf{e}_r(t)=\int_{t-\tau}^t(t-s)\mathbf{a}_A(s)\,\mathrm{d}s$ and $\mathbf{e}_v(t)=\int_{t-\tau}^t\mathbf{a}_A(s)\,\mathrm{d}s$, yielding axis-wise bounds $\norm{\mathbf{e}_{r,xy}}\le\frac{1}{2}a_{A,xy}^{\max}(\tau_{\text{age}}^{\max})^2$, $\abs{e_{r,z}}\le\frac{1}{2}a_{A,z}^{\max}(\tau_{\text{age}}^{\max})^2$, $\norm{\mathbf{e}_{v,xy}}\le a_{A,xy}^{\max}\tau_{\text{age}}^{\max}$, and $\abs{e_{v,z}}\le a_{A,z}^{\max}\tau_{\text{age}}^{\max}$. Consequently,
 \begin{equation}
   \norm{\mathbf{P}^{1/2}\mathbf{e}_r(t)} \le \rho_E, \qquad \norm{\mathbf{P}^{1/2}\mathbf{e}_v(t)} \le \rho_v.
   \label{eq:weighted_err}
@@ -369,13 +368,13 @@ By Taylor's theorem with integral remainder, $\mathbf{e}_r(t)=\int_{t-\tau}^t(t-
 Note that $1+\Delta_h(\rho_E)=(1+\rho_E)^2$, so $h_{\text{rob}}(\hat{\mathbf{r}})=\norm{\mathbf{P}^{1/2}\hat{\mathbf{r}}}^2-(1+\rho_E)^2$. For (i), $h_{\text{rob}}(\hat{\mathbf{r}})\ge 0$ implies $\norm{\mathbf{P}^{1/2}\hat{\mathbf{r}}}\ge 1+\rho_E$; by the reverse triangle inequality and \eqref{eq:weighted_err}, $\norm{\mathbf{P}^{1/2}\mathbf{r}}\ge \norm{\mathbf{P}^{1/2}\hat{\mathbf{r}}}-\norm{\mathbf{P}^{1/2}\mathbf{e}_r}\ge 1$, so $h(\mathbf{r})\ge 0$. For (ii), if $\mathbf{r}\in\partial\mathcal{C}$, then $\norm{\mathbf{P}^{1/2}\mathbf{r}}=1$; by the triangle inequality, $\norm{\mathbf{P}^{1/2}\hat{\mathbf{r}}}\le \norm{\mathbf{P}^{1/2}\mathbf{r}}+\norm{\mathbf{P}^{1/2}\mathbf{e}_r}\le 1+\rho_E$, hence $h_{\text{rob}}(\hat{\mathbf{r}})\le 0$.
 \end{proof}
 
-\begin{remark}[Deadlock-Free Numerical Verification]
-For $a_{A,xy}^{\max}=3.0\text{ m/s}^2$, $a_{A,z}^{\max}=2.0\text{ m/s}^2$, $a=0.70\text{ m}$, and $c=1.10\text{ m}$, we obtain $\rho_E=0.093$ ($c_{\text{eff}}=c(1+\rho_E)=1.20\text{ m}$) at $d_{\max}=0.20\text{ s}$ and $\rho_E=0.146$ ($c_{\text{eff}}=1.26\text{ m}$) at $d_{\max}=0.25\text{ s}$. Both remain strictly below $\Delta z(\hat{m}_p)\in[1.35,1.55]\text{ m}$, completely eliminating alignment deadlock.
+\begin{remark}[Deadlock-Free State-Age Numerical Verification and Stale-State Fallback]
+For $a_{A,xy}^{\max}=3.0\text{ m/s}^2$, $a_{A,z}^{\max}=2.0\text{ m/s}^2$, $a=0.70\text{ m}$, and $c=1.10\text{ m}$: under $d_{\max}=0.20\text{ s}$ at $20\text{ Hz}$ ($T_s=0.05\text{ s}, k_{\max}=0$), the worst-case state age is $\tau_{\text{age}}^{\max}=0.25\text{ s}$, yielding $\rho_E=0.146$ and $c_{\text{eff}}=c(1+\rho_E)=1.26\text{ m}$, strictly below $\Delta z(\hat{m}_p)\in[1.35,1.55]\text{ m}$ without alignment deadlock (at native hardware radio delay $d_{99}=3.67\text{ ms}$, $\tau_{\text{age}}^{\max}\approx 0.054\text{ s}$ gives $\rho_E=0.007, c_{\text{eff}}=1.11\text{ m}$). If prolonged link loss drives $\tau(t)>\tau_{\text{age}}^{\max}$, prediction is invalidated and Catcher~B immediately executes a \emph{stale-state hover fallback} ($\mathbf{v}_B^*=\mathbf{0}$) while triggering mission abort, remaining safe provided Carrier~A maintains its cruise/escape altitude above $z_{B0}+c$.
 \end{remark}
 
 Under bounded catcher velocity $\norm{\mathbf{P}^{1/2}\mathbf{v}_B}\le\norm{\mathbf{P}^{1/2}\mathbf{v}_B^{\max}}$, define the \emph{axis-decoupled derivative margin}
 \begin{align}
-  \Delta_{\dot{h}}(\hat{\mathbf{r}}) \triangleq\;& 2\!\left(\frac{\abs{\hat{r}_x}+\abs{\hat{r}_y}}{a^2}a_{A,xy}^{\max}d_{\max} + \frac{\abs{\hat{r}_z}}{c^2}a_{A,z}^{\max}d_{\max}\right) \nonumber\\
+  \Delta_{\dot{h}}(\hat{\mathbf{r}}) \triangleq\;& 2\!\left(\frac{\abs{\hat{r}_x}+\abs{\hat{r}_y}}{a^2}a_{A,xy}^{\max}\tau_{\text{age}}^{\max} + \frac{\abs{\hat{r}_z}}{c^2}a_{A,z}^{\max}\tau_{\text{age}}^{\max}\right) \nonumber\\
   &+ 2\rho_E\!\left(\norm{\mathbf{P}^{1/2}\hat{\mathbf{v}}_A} + \norm{\mathbf{P}^{1/2}\mathbf{v}_B^{\max}} + \rho_v\right),
   \label{eq:delta_hdot}
 \end{align}
@@ -388,7 +387,7 @@ and the linear half-space velocity constraint ($\alpha>0$):
 
 \begin{theorem}[Axis-Decoupled Forward Invariance and Analytic Projection]
 \label{thm:cbf_inv}
-Let $\mathbf{r}(0)\in\mathcal{C}$ with kinematics $\dot{\mathbf{r}}=\mathbf{v}_A-\mathbf{v}_B$. If a locally Lipschitz control $\mathbf{v}_B(t)$ satisfies \eqref{eq:halfspace} for all $t\ge 0$, then:
+Let $\mathbf{r}(0)\in\mathcal{C}$ under the continuous-time velocity kinematics $\dot{\mathbf{r}}=\mathbf{v}_A-\mathbf{v}_B$ with $\tau(t)\le\tau_{\text{age}}^{\max}$. If a locally Lipschitz control $\mathbf{v}_B(t)$ satisfies \eqref{eq:halfspace} for all $t\ge 0$, then:
 \begin{enumerate}
   \item The safe set $\mathcal{C}$ is strictly forward invariant: $h(\mathbf{r}(t))\ge 0, \forall t\ge 0$.
   \item For nominal velocity $\mathbf{v}_{B,\text{nom}}\in\R^3$ and $\mathbf{n}\ne\mathbf{0}$, the minimum-norm safety filter $\min_{\mathbf{v}_B}\frac{1}{2}\norm{\mathbf{v}_B-\mathbf{v}_{B,\text{nom}}}^2\;\text{s.t.}\;\eqref{eq:halfspace}$ admits the unique closed-form solution
@@ -407,7 +406,7 @@ Let $\mathbf{r}(0)\in\mathcal{C}$ with kinematics $\dot{\mathbf{r}}=\mathbf{v}_A
 \begin{equation*}
   \dot{h}(\mathbf{r}) = 2\hat{\mathbf{r}}^\top\mathbf{P}(\hat{\mathbf{v}}_A-\mathbf{v}_B) + 2\hat{\mathbf{r}}^\top\mathbf{P}\mathbf{e}_v + 2\mathbf{e}_r^\top\mathbf{P}(\hat{\mathbf{v}}_A-\mathbf{v}_B+\mathbf{e}_v).
 \end{equation*}
-Expanding the second term component-wise and using $\abs{e_{v,x}},\abs{e_{v,y}}\le a_{A,xy}^{\max}d_{\max}$ and $\abs{e_{v,z}}\le a_{A,z}^{\max}d_{\max}$ bounds $\abs{2\hat{\mathbf{r}}^\top\mathbf{P}\mathbf{e}_v}$ by the first term of \eqref{eq:delta_hdot}. Applying Cauchy--Schwarz in the $\mathbf{P}$-weighted inner product together with \eqref{eq:weighted_err} bounds $\abs{2\mathbf{e}_r^\top\mathbf{P}(\hat{\mathbf{v}}_A-\mathbf{v}_B+\mathbf{e}_v)}$ by the second term of \eqref{eq:delta_hdot}. Thus
+Expanding the second term component-wise and using $\abs{e_{v,x}},\abs{e_{v,y}}\le a_{A,xy}^{\max}\tau_{\text{age}}^{\max}$ and $\abs{e_{v,z}}\le a_{A,z}^{\max}\tau_{\text{age}}^{\max}$ bounds $\abs{2\hat{\mathbf{r}}^\top\mathbf{P}\mathbf{e}_v}$ by the first term of \eqref{eq:delta_hdot}. Applying Cauchy--Schwarz in the $\mathbf{P}$-weighted inner product together with \eqref{eq:weighted_err} bounds $\abs{2\mathbf{e}_r^\top\mathbf{P}(\hat{\mathbf{v}}_A-\mathbf{v}_B+\mathbf{e}_v)}$ by the second term of \eqref{eq:delta_hdot}. Thus
 \begin{equation}
   \dot{h}(\mathbf{r}) \ge 2\hat{\mathbf{r}}^\top\mathbf{P}\hat{\mathbf{v}}_A - \mathbf{n}^\top\mathbf{v}_B - \Delta_{\dot{h}}(\hat{\mathbf{r}}).
   \label{eq:hdot_lb}
@@ -417,24 +416,25 @@ Expanding the second term component-wise and using $\abs{e_{v,x}},\abs{e_{v,y}}\
 \emph{Step 3 (KKT Optimality):} The Lagrangian $\mathcal{L}(\mathbf{v}_B,\mu)=\frac{1}{2}\norm{\mathbf{v}_B-\mathbf{v}_{B,\text{nom}}}^2+\mu(\mathbf{n}^\top\mathbf{v}_B-b_{\text{rob}})$ ($\mu\ge 0$) yields stationarity $\mathbf{v}_B^*=\mathbf{v}_{B,\text{nom}}-\mu\mathbf{n}$ and complementary slackness $\mu(\mathbf{n}^\top\mathbf{v}_B^*-b_{\text{rob}})=0$, directly giving \eqref{eq:proj_closed}.
 \end{proof}
 
-During stacked cruise ($\hat{r}_x\approx\hat{r}_y\approx 0$, $a_{A,z}^{\max}\le 0.5\text{ m/s}^2$), axis decoupling \eqref{eq:delta_hdot} reduces the first error margin from $\sim 2.28$ (isotropic Cauchy--Schwarz) to $\sim 0.22$ ($\sim 10\times$ reduction), preventing spurious downward push. Six static indoor-arena geofence CBFs $h_{w,j}(\mathbf{p}_B)=\mathbf{n}_{w,j}^\top\mathbf{p}_B-d_{w,j}\ge 0$ ($j=1,\dots,6$) are appended via $\mathbf{n}_{w,j}^\top\mathbf{v}_B\ge -\alpha_w h_{w,j}(\mathbf{p}_B)$ to enforce wall/ceiling/floor containment; inside the interior handoff region where only the inter-UAV ellipsoidal barrier is active, the microsecond closed-form projection \eqref{eq:proj_closed} is exact, falling back to a lightweight 7-constraint linear QP only if a geofence boundary becomes simultaneously active. Moreover, finite inner-loop velocity-tracking lag and discrete-time zero-order hold on physical quadrotors can be absorbed as bounded velocity disturbances within $\Delta_{\dot{h}}$ and are empirically validated under full PX4-1.16 EKF2 dynamics in Section~\ref{sec:gz_validation}.
+During stacked cruise ($\hat{r}_x\approx\hat{r}_y\approx 0$, $a_{A,z}^{\max}\le 0.5\text{ m/s}^2$), axis decoupling \eqref{eq:delta_hdot} reduces the first error margin by $\sim 10\times$ relative to isotropic Cauchy--Schwarz, preventing spurious downward push. Six static indoor-arena geofence CBFs $h_{w,j}(\mathbf{p}_B)=\mathbf{n}_{w,j}^\top\mathbf{p}_B-d_{w,j}\ge 0$ ($j=1,\dots,6$) are appended via $\mathbf{n}_{w,j}^\top\mathbf{v}_B\ge -\alpha_w h_{w,j}(\mathbf{p}_B)$; inside the interior handoff region where only the inter-UAV barrier is active, \eqref{eq:proj_closed} is exact, falling back to a 7-constraint linear QP when a geofence becomes simultaneously active. Note that Theorem~\ref{thm:cbf_inv} establishes forward invariance strictly within the continuous-time velocity model; finite PX4 inner-loop velocity-tracking lag, discrete sampling, and simultaneous velocity/geofence saturation act as bounded tracking disturbances and are empirically verified under full PX4-1.16 EKF2 dynamics in Section~\ref{sec:gz_validation}.
 
-\begin{theorem}[Closed-Loop System Safety and Capture Guarantee]
+\begin{theorem}[Model-Layer Safety and Deadline-Consistent Entry Guarantee]
 \label{thm:closed_loop}
-Under the full C1--C5 architecture, suppose: (A1) $\tau\le d_{\max}$ with independent per-frame drop rate $p_{\text{loss}}$ statistically independent of physical landing dispersion; (A2) $\text{release\_lead}$ satisfies \eqref{eq:lead_bound}; (A3) $\Delta z(\hat{m}_p)>c(1+\rho_E)$ and $z_{B0}>\Delta z_{\text{total}}+z_{\text{floor}}$; and (A4) miss statistics obey \eqref{eq:aero_decomp}--\eqref{eq:sigma_m} with $\mathbf{r}(0)\in\mathcal{C}$. Then across the entire mission:
+Under the C1--C5 architecture within the velocity-layer kinematics of Theorem~\ref{thm:cbf_inv}, suppose: (A1) $\tau(t)\le\tau_{\text{age}}^{\max}$ with independent per-frame drop rate $p_{\text{loss}}$ statistically independent of physical landing dispersion; (A2) $\text{release\_lead}$ and $t_{\text{timeout}}$ satisfy \eqref{eq:lead_bound} and \eqref{eq:timeout_bound}, guaranteeing $K_{\text{eff,C}}=K_{\text{eff,R}}=K$ deadline-eligible frames for both \texttt{COMMIT} and \texttt{RELEASED}; (A3) $\Delta z(\hat{m}_p)>c(1+\rho_E)$ (strict feasibility of stacked vertical separation) and $z_{B0}>\Delta z_{\text{total}}+z_{\text{floor}}$ under the momentum-sink model \eqref{eq:sink_total}; and (A4) miss statistics obey $\mathbf{m}\sim\mathcal{N}(\hat{\boldsymbol{\delta}},\boldsymbol{\Sigma}_m)$ with $\boldsymbol{\Sigma}_m\preceq \sigma_m^2\mathbf{I}_2$ and $\mathbf{r}(0)\in\mathcal{C}$. Then:
 \begin{enumerate}
-  \item $h(\mathbf{r}(t))\ge 0$ holds for all $t\ge 0$ without alignment deadlock, and Catcher~B clears the floor ($z_{B,\min}>z_{\text{floor}}$);
-  \item every committed handoff achieves an end-to-end capture probability bounded below by
+  \item Under the continuous velocity model (Theorem~\ref{thm:cbf_inv}), $h(\mathbf{r}(t))\ge 0$ holds for all $t\ge 0$ with deadlock-free stacked clearance, and the nominal sink model \eqref{eq:sink_total} clears $z_{\text{floor}}$;
+  \item every committed handoff achieves a deadline-consistent end-to-end \emph{aperture-entry} probability bounded below by
   \begin{equation}
-    \Prob(\text{Catch}\mid\text{Commit}) \ge (1 - p_{\text{loss}}^K)^2(1 - \epsilon);
+    \Prob(\text{Entry}\mid\text{Commit}) \ge (1 - p_{\text{loss}}^K)^2(1 - \epsilon)
     \label{eq:end2end_prob}
   \end{equation}
-  \item infeasible uncertainty ($1-e^{-R^2/(2\sigma_m^2)}<1-\epsilon$) or link/mechanical faults safely transition to abort or timeout hover without single-sided diving.
+  (e.g., $\ge 94.54\%$ at $p_{\text{loss}}=30\%$, $K=5$, $\epsilon=0.05$, and $\ge 94.94\%$ at $p_{\text{loss}}=20\%$);
+  \item infeasible uncertainty ($1-e^{-R^2/(2\sigma_m^2)}<1-\epsilon$), stale telemetry ($\tau>\tau_{\text{age}}^{\max}$), or link/mechanical faults transition safely to abort or timeout hover without single-sided diving.
 \end{enumerate}
 \end{theorem}
 
 \begin{proof}
-Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv}, Assumption (A3), and the momentum sink bound \eqref{eq:sink_total}. Claim (2) follows from the chain rule combining the two-stage burst-delivery probability $(1-p_{\text{loss}}^K)^2$ for the \texttt{COMMIT} and \texttt{RELEASED} event bursts within the timing budget \eqref{eq:lead_bound} and the independent certified conditional capture probability $1-\epsilon$ from Theorem~\ref{thm:rice}. Claim (3) holds by the infeasibility gate in Theorem~\ref{thm:rice} and the bilateral abort/timeout fail-safes in Section~\ref{subsec:c2}.
+Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv}, Assumption (A3), and \eqref{eq:sink_total}. Claim (2) follows from the chain rule combining the deadline-met two-stage burst-delivery probability $(1-p_{\text{loss}}^K)^2$ guaranteed by \eqref{eq:lead_bound} and \eqref{eq:timeout_bound} with the independent aperture-entry lower bound $1-\epsilon$ from Theorem~\ref{thm:rice}. Claim (3) holds by the infeasibility gate in Theorem~\ref{thm:rice}, the stale-state hover fallback, and the bilateral abort/timeout fail-safes in Section~\ref{subsec:c2}.
 \end{proof}
 
 % ============================================================================
@@ -453,20 +453,20 @@ Claim (1) follows directly from Theorems~\ref{thm:cbf_tight}--\ref{thm:cbf_inv},
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}lcccccc@{}}
 \toprule
-\textbf{Method} & \textbf{Catch Rate (\%)} & \textbf{Wilson 95\% CI} & \textbf{Abort (\%)} & \textbf{Miss RMSE (m)} & \textbf{CBF Breach / Deadlock} & \textbf{Rel.\ Impact $v_{\text{rel}}$ / $z_{B,\min}$ (500\,g)} \\
+\textbf{Method} & \textbf{Rel.\ / Catch|Rel (\%)} & \textbf{Overall Catch [95\% CI]} & \textbf{Abort (\%)} & \textbf{Miss RMSE (m)} & \textbf{CBF Breach / Deadlock} & \textbf{Rel.\ Impact $v_{\text{rel}}$ / $z_{B,\min}$ (500\,g\textsuperscript{$\ddagger$})} \\
 \midrule
-\textbf{Full Proposed (C1--C5)} & \textbf{100.0} & \textbf{[96.9, 100.0]} & 0.0 & \textbf{0.060} & \textbf{No / No} & \textbf{4.89\,m/s} (4.71 at 500\,g) / \textbf{0.81\,m} \\
-Abl: State-Only & 40.0 & [31.7, 48.9] & 0.0 & 0.230 & No / No & 4.89\,m/s / 0.81\,m \\
-Abl: No Aero Debias & 100.0 & [96.9, 100.0] & 0.0 & 0.064\textsuperscript{$\dagger$} & No / No & 4.89\,m/s / 0.81\,m \\
-Abl: Abs-Sigma ($T=0$ Abort) & 0.0 & [0.0, 3.1] & 100.0 & 0.060 & No / No & --- (certified abort) \\
-Ext1: Pure Ballistic MPC & 93.3 & [87.4, 96.6] & 0.0 & 0.163 & No / No & 5.15\,m/s (rigid) / 0.74\,m (breach) \\
-Ext2: Undelayed Spherical CBF & 100.0 & [96.9, 100.0] & 0.0 & 0.060 & \textbf{Yes} ($\min h=-0.023$) / No & 4.89\,m/s / 0.81\,m \\
-Ext3: Fixed PID & 40.0 & [31.7, 48.9] & 0.0 & 0.230 & No / No & 5.15\,m/s (rigid) / \textbf{0.74\,m (breach)} \\
+\textbf{Full Proposed (C1--C5)} & \textbf{100.0 / 100.0} & \textbf{100.0 [96.9, 100.0]} & 0.0 & \textbf{0.060} & \textbf{No / No} & \textbf{4.89\,m/s} (4.71 at 500\,g) / \textbf{0.81\,m} \\
+Abl: State-Only & 100.0 / 40.0 & 40.0 [31.7, 48.9] & 0.0 & 0.230 & No / No & 4.89\,m/s / 0.81\,m \\
+Abl: No Aero Debias & 100.0 / 100.0 & 100.0 [96.9, 100.0] & 0.0 & 0.064\textsuperscript{$\dagger$} & No / No & 4.89\,m/s / 0.81\,m \\
+Abl: Abs-Sigma ($T=0$ Abort) & 0.0 / --- & 0.0 [0.0, 3.1] & 100.0 & --- (no release) & No / No & --- (certified abort) \\
+Ext1: Pure Ballistic MPC & 100.0 / 93.3 & 93.3 [87.4, 96.6] & 0.0 & 0.163 & No / No & 5.15\,m/s (rigid) / 0.74\,m (breach) \\
+Ext2: Undelayed Spherical CBF & 100.0 / 100.0 & 100.0 [96.9, 100.0] & 0.0 & 0.060 & \textbf{Yes} ($\min h=-0.023$) / No & 4.89\,m/s / 0.81\,m \\
+Ext3: Fixed PID & 100.0 / 40.0 & 40.0 [31.7, 48.9] & 0.0 & 0.230 & No / No & 5.15\,m/s (rigid) / \textbf{0.74\,m (breach)} \\
 \bottomrule
 \end{tabular}%
 }
 \vspace{4pt}
-\parbox{\textwidth}{\footnotesize \textsuperscript{$\dagger$}At $m_p=0.10\text{ kg}$ light load ($d=0.20\text{ s}, N=120$), removing downwash debiasing degrades miss RMSE from $0.066/0.068/0.072\text{ m}$ to $0.076/0.083/0.094\text{ m}$ (+16.2\%/+22.5\%/+31.7\%) at $v_A=1.0/1.2/1.5\text{ m/s}$ due to $4.5\text{--}6.8\text{ cm}$ systematic wake bias. Compliant diving ($a_{\text{dive}}=1.55\text{--}1.60\text{ m/s}^2$) trades controlled descent travel ($\Delta z_{\text{total}}=0.72\text{ m}$ at $300\text{ g}$, $z_{B,\min}=1.01\text{ m}$) for $16.4\%$ lower impact kinetic energy at $500\text{ g}$ and safe ground clearance ($\ge 0.80\text{ m}$).}
+\parbox{\textwidth}{\footnotesize \textsuperscript{$\dagger$}At $m_p=0.10\text{ kg}$ light load ($d=0.20\text{ s}, N=120$), removing downwash debiasing degrades miss RMSE from $0.066/0.068/0.072\text{ m}$ to $0.076/0.083/0.094\text{ m}$ (+16.2\%/+22.5\%/+31.7\%) at $v_A=1.0/1.2/1.5\text{ m/s}$ due to $4.5\text{--}6.8\text{ cm}$ systematic wake bias. \textsuperscript{$\ddagger$}$500\text{ g}$ values represent the nominal model stress case from $z_{B0}=1.80\text{ m}$ ($z_{B,\min}=1.01\text{--}1.23\text{ m}$ across the primary $100\text{--}300\text{ g}$ regime). Miss RMSE is computed strictly over released trials.}
 \end{table*}
 
 \begin{figure*}[t]
@@ -495,16 +495,16 @@ To rigorously validate C1--C5 prior to and alongside physical flight campaigns, 
   \label{fig:sim_cbf}
 \end{figure*}
 
-Across all evaluated operating regimes (Table~\ref{tab:sim_benchmark} and Figs.~\ref{fig:sim_delay}--\ref{fig:sim_burst}), four key mechanistic findings emerge: (i) Full Proposed sustains $100.0\%$ catch rate and $\approx 0.060\text{--}0.070\text{ m}$ miss RMSE across $d\in[0.05,0.25]\text{ s}$ (Fig.~\ref{fig:sim_delay}), whereas Abl: State-Only and Ext3: Fixed PID plunge to $40.0\%$ at $d=0.20\text{ s}$ and $7.5\%$ at $d=0.25\text{ s}$, and Ext1: Pure Ballistic MPC drops to $77.5\%$ at $d=0.25\text{ s}$; under $100\text{ g}$ light loads ($v_A\in\{1.0,1.2,1.5\}\text{ m/s}$), disabling mean downwash debiasing (Abl: No Aero Debias) inflates horizontal miss RMSE by $16.2\%\text{--}31.7\%$ (consuming $25\%\text{--}38\%$ of the certified radius $R=0.18\text{ m}$ and violating the zero-mean Rice assumption); (ii) our velocity-predicted ellipsoidal CBF maintains $h(\mathbf{r})\ge +0.359$ with only $0.002\text{ m}$ alignment push-down at $d=0.20\text{ s}$ (Fig.~\ref{fig:sim_cbf}), whereas Ext2: Undelayed Spherical CBF breaches safety ($\min h=-0.023/-0.049$) and legacy delayed spherical CBF causes $0.113\text{--}0.180\text{ m}$ deadlock push-down; (iii) carrier RLS identifies $100\text{--}500\text{ g}$ loads within $0.5\text{ s}$ at $2.7\text{--}4.0\text{ g}$ RMSE, while mass-adaptive spacing and gentle diving reduce $500\text{ g}$ impact kinetic energy by $16.4\%$ ($v_{\text{rel}}=4.71$ vs.\ $5.15\text{ m/s}$) and preserve $z_{B,\min}=0.81\text{ m}\ge 0.80\text{ m}$ vs.\ $0.74\text{ m}$ ground-risk breach under rigid PID (Fig.~\ref{fig:sim_mass}); and (iv) $K=5$ burst redundancy maintains $100.0\%$ empirical event delivery ($N=500$/point) up to $30\%$ packet loss, versus $77.4\%/70.4\%$ for single-frame transmission at $20\%/30\%$ loss (Fig.~\ref{fig:sim_burst}).
+Across all evaluated operating regimes (Table~\ref{tab:sim_benchmark} and Figs.~\ref{fig:sim_delay}--\ref{fig:sim_burst}), four key mechanistic findings emerge: (i) Full Proposed sustains $100.0\%$ catch rate and $\approx 0.060\text{--}0.070\text{ m}$ miss RMSE across $d\in[0.05,0.25]\text{ s}$ (Fig.~\ref{fig:sim_delay}), whereas Abl: State-Only and Ext3: Fixed PID plunge to $40.0\%$ at $d=0.20\text{ s}$ and $7.5\%$ at $d=0.25\text{ s}$, and Ext1: Pure Ballistic MPC drops to $77.5\%$ at $d=0.25\text{ s}$; under $100\text{ g}$ light loads ($v_A\in\{1.0,1.2,1.5\}\text{ m/s}$), disabling mean downwash debiasing (Abl: No Aero Debias) inflates horizontal miss RMSE by $16.2\%\text{--}31.7\%$ (consuming $25\%\text{--}38\%$ of the certified radius $R=0.18\text{ m}$ and violating the zero-mean Rice assumption); (ii) our velocity-predicted ellipsoidal CBF maintains $h(\mathbf{r})\ge +0.359$ with only $0.002\text{ m}$ alignment push-down at $d=0.20\text{ s}$ (Fig.~\ref{fig:sim_cbf}), whereas Ext2: Undelayed Spherical CBF breaches safety ($\min h=-0.023/-0.049$) and legacy delayed spherical CBF causes $0.113\text{--}0.180\text{ m}$ deadlock push-down; (iii) under calibrated thrust mapping, carrier RLS identifies $100\text{--}500\text{ g}$ loads within $0.5\text{ s}$ at $2.7\text{--}4.0\text{ g}$ RMSE, while mass-adaptive spacing and gentle diving preserve $z_{B,\min}=1.01\text{--}1.23\text{ m}$ across $100\text{--}300\text{ g}$ and reduce $500\text{ g}$ stress-case impact kinetic energy by $16.4\%$ ($v_{\text{rel}}=4.71$ vs.\ $5.15\text{ m/s}$, nominal $z_{B,\min}=0.81\text{ m}$ from $z_{B0}=1.80\text{ m}$ vs.\ $0.74\text{ m}$ breach under rigid PID, Fig.~\ref{fig:sim_mass}); and (iv) $K=5$ burst redundancy maintains $\ge 99.6\%$ empirical deadline-met event delivery ($N=500$/point, $100.0\%$ up to $20\%$ loss, $99.6\%$ at $25\%$ loss, theoretical $99.76\%$ at $30\%$ loss), versus $77.4\%/70.4\%$ for single-frame transmission at $20\%/30\%$ loss (Fig.~\ref{fig:sim_burst}).
 
 \begin{figure*}[t]
   \centering
   \includePaperFigure{../../report/paper_figures/fig_sim_mass_and_drop.pdf}{0.82\textwidth}{Online RLS Mass Convergence \& Catcher Minimum Altitude $z_{B,\min}$}
-  \caption{Variable-mass identification and impact ground-clearance verification ($100\text{--}500\text{ g}$): (a) Carrier~A forgetting-factor RLS mass convergence within $0.5\text{ s}$ ($2.7\text{--}4.0\text{ g}$ RMSE); (b) Catcher~B minimum catch altitude $z_{B,\min}$ showing $0.81\text{ m}\ge 0.80\text{ m}$ safety clearance at $500\text{ g}$ versus $0.74\text{ m}$ ground-risk breach under rigid PID and $0.41\text{ m}$ under legacy $1.40\text{ m}$ cruise altitude.}
+  \caption{Variable-mass identification and impact ground-clearance verification ($100\text{--}500\text{ g}$): (a) Carrier~A forgetting-factor RLS mass convergence within $0.5\text{ s}$ ($2.7\text{--}4.0\text{ g}$ RMSE under calibrated thrust mapping); (b) Catcher~B minimum catch altitude $z_{B,\min}$ showing $1.01\text{--}1.23\text{ m}$ clearance across $100\text{--}300\text{ g}$ and $0.81\text{ m}$ nominal stress-case clearance at $500\text{ g}$ ($z_{B0}=1.80\text{ m}$) versus $0.74\text{ m}$ breach under rigid PID and $0.41\text{ m}$ under legacy $1.40\text{ m}$ cruise altitude.}
   \label{fig:sim_mass}
   \vspace{10pt}
   \includePaperFigure{../../report/paper_figures/fig_sim_burst_loss.pdf}{0.82\textwidth}{44-Byte Burst Redundancy Event Delivery Reliability vs. Packet Loss}
-  \caption{44-byte CRC16 telemetry protocol burst-redundancy reliability ($K\in\{1,3,5\}$, $N=500$ Monte Carlo trials per point): (a) empirical and theoretical event delivery rate across per-frame packet loss $p_{\text{loss}}\in[0,30]\%$; (b) log-scale event drop probability $P_{\text{drop}}=p_{\text{loss}}^K$, achieving $10^{-5}$ at $p_{\text{loss}}=10\%$ and $100\%$ empirical delivery up to $30\%$ packet loss for $K=5$.}
+  \caption{44-byte CRC16 telemetry protocol deadline-met burst-redundancy reliability ($K\in\{1,3,5\}$, $N=500$ Monte Carlo trials per point, deadline budget $0.37\text{ s}$): (a) empirical and theoretical event delivery rate across per-frame packet loss $p_{\text{loss}}\in[0,30]\%$; (b) log-scale event drop probability $P_{\text{drop}}=p_{\text{loss}}^K$, achieving $10^{-5}$ at $p_{\text{loss}}=10\%$ and $\ge 99.6\%$ empirical deadline-met delivery across $p_{\text{loss}}\in[0,30]\%$ ($100.0\%$ up to $20\%$ loss; $99.6\%$ at $25\%$ loss; theoretical $99.76\%$ at $30\%$ loss) for $K=5$.}
   \label{fig:sim_burst}
 \end{figure*}
 
@@ -514,27 +514,33 @@ To verify full-stack robustness beyond kinematic Monte Carlo trials—incorporat
 
 \begin{table}[t]
 \centering
-\caption{High-Fidelity PX4-1.16 + Gazebo Closed-Loop Validation Results}
+\caption{PX4-1.16 + Gazebo Closed-Loop Validation: Matched-Condition Paired Comparison ($z_{A0}{=}3.25\text{ m}, z_{B0}{=}1.80\text{ m}, d{=}0.20\text{ s}$) and Moving-Formation Stress Cases}
 \label{tab:gz_validation}
 \renewcommand{\arraystretch}{1.14}
 \setlength{\tabcolsep}{2.5pt}
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lccccc@{}}
 \toprule
-\textbf{Case (Method / Mass / $d$ / Loss)} & \textbf{Outcome} & \textbf{XY Err (cm)} & $\min h(\mathbf{r})$ & $\min\|\mathbf{r}\|$ (m) & $z_{B,\min}$ (m) \\
+\textbf{Case (Method / Condition)} & \textbf{Outcome} & \textbf{XY Err (cm)} & $\min h(\mathbf{r})$ & $\min\|\mathbf{r}\|$ (m) & $z_{B,\min}$ (m) \\
 \midrule
+\multicolumn{6}{l}{\emph{Part A: Matched-Condition Paired Hover-Align Trials (identical setup, $d=0.20\text{ s}$, logs archived)}} \\
+\textbf{Full Proposed (C1--C5)} & \textbf{Captured} & \textbf{11.2} & \textbf{+1.081} & \textbf{1.587} & \textbf{1.440} \\
+Abl: State-Only (No Intent)\textsuperscript{$\ast$} & Captured & 8.2 & +0.980 & 1.548 & 1.260 \\
+Abl: No Aero Debias & Safe Abort\textsuperscript{$\diamond$} & --- & --- & 5.026 & --- \\
+Ext2: Undelayed Spherical CBF & \textbf{Missed} & --- & +0.786 & 1.470 & 1.780 \\
+Abl: Abs-Sigma ($T{=}0$) & Refused ($T{=}0$) & --- & +0.522 & 1.357 & 1.670 \\
+\midrule
+\multicolumn{6}{l}{\emph{Part B: Moving-Formation Blind-Catch Stress Demonstrations}} \\
 \textbf{Full Proposed (100\,g, 1.0\,m/s, 0.20\,s, 15\%)} & \textbf{Captured} & \textbf{11.1} & \textbf{+0.879} & 1.503 & \textbf{1.485} \\
 \textbf{Full Proposed (200\,g, 0.8\,m/s, 0.25\,s, 30\%)} & \textbf{Captured} & \textbf{13.1} & \textbf{+0.852} & 1.491 & \textbf{1.268} \\
-Full Proposed (300\,g, 0.20\,s, boundary) & Safe Abort & --- & +0.952 & 1.533 & 1.800 \\
-Abl: State-Only (300\,g, 0.20\,s) & Safe Abort & --- & +0.803 & 1.472 & 1.800 \\
-Abl: Abs-Sigma (300\,g, 0.20\,s) & Refused ($T{=}0$) & --- & --- & --- & 1.800 \\
-Ext2: Undelayed Spherical CBF (300\,g, 0.20\,s) & Safe Abort & --- & +0.783 & 1.469 & 1.800 \\
 \bottomrule
 \end{tabular}%
 }
+\vspace{3pt}
+\parbox{\columnwidth}{\footnotesize \textsuperscript{$\ast$}Under zero-cruise hover alignment ($v_A\approx 0$), velocity delay bias $\mathbf{b}=\mathbf{v}_{A,xy}d\approx\mathbf{0}$, so State-Only also captures; its degradation manifests under moving-formation cruise (Table~\ref{tab:sim_benchmark}). \textsuperscript{$\diamond$}Pre-alignment PX4 SITL failsafe triggered safe ground abort.}
 \end{table}
 
-Table~\ref{tab:gz_validation} and Figs.~\ref{fig:gz_timeline}--\ref{fig:gz_matrix} summarize the physics-in-the-loop findings: (i) under $d=0.20\text{ s}$, $15\%$ packet loss, and $1.0\text{ m/s}$ cruise, Full Proposed executes certificate-gated release, weight-loss forward-pitched escape, and blind ballistic gentle diving ($a_{\text{dive}}=1.60\text{ m/s}^2$), capturing the payload in $0.368\text{ s}$ with $11.1\text{ cm}$ horizontal error (strictly inside $R_{\text{cert}}=18\text{ cm}$ and $r_{\text{eff}}=22\text{ cm}$), zero bounce-out, $\min h(\mathbf{r})=+0.879>0$, and $z_{B,\min}=1.485\text{ m}\ge 0.80\text{ m}$ (and similarly achieves $13.1\text{ cm}$ error at $v_{\text{rel}}=2.84\text{ m/s}$ under $d=0.25\text{ s}$ and $30\%$ loss); (ii) across all formation trials, our ellipsoidal CBF preserves $+0.852\text{--}+0.952$ barrier margin versus $+0.783$ for Ext2: Undelayed Spherical CBF; and (iii) Abl: Abs-Sigma collapses the Rice threshold to $T=0.000\text{ m}$ under SITL GPS \texttt{eph} ($\approx 0.33\text{ m}$), directly corroborating Table~\ref{tab:sim_benchmark} and demonstrating fail-safe load retention when certification is unmet.
+Table~\ref{tab:gz_validation} and Figs.~\ref{fig:gz_timeline}--\ref{fig:gz_matrix} report both the five matched-condition paired physics-in-the-loop trials (Part~A, full raw logs archived in \texttt{report/gz\_paired/}) and two moving-formation stress demonstrations (Part~B): (i) in the matched hover-align benchmark ($d=0.20\text{ s}, T_s=0.05\text{ s}$), Full Proposed achieves blind capture with $11.2\text{ cm}$ horizontal error (inside $R_{\text{cert}}=18\text{ cm}$ and $r_{\text{eff}}=22\text{ cm}$), $\min\|\mathbf{r}\|=1.587\text{ m}$ ($\min h=+1.081$), $z_{B,\min}=1.440\text{ m}\ge 0.80\text{ m}$, and zero failsafes; under the exact same condition, Ext2: Undelayed Spherical CBF releases but misses capture with smaller separation ($1.470\text{ m}$), and Abl: Abs-Sigma collapses $T=0.000\text{ m}$ under SITL GPS \texttt{eph} ($\approx 0.33\text{ m}$) and safely refuses release; (ii) as physically expected when $v_A\approx 0$, Abl: State-Only incurs negligible $\mathbf{v}_{A,xy}d$ lag and also captures ($8.2\text{ cm}$), confirming that intent-sharing gains specifically arise in moving-formation handoffs (Table~\ref{tab:sim_benchmark}); and (iii) in the moving-formation stress demonstrations ($1.0\text{ m/s}$ at $15\%$ loss and $0.8\text{ m/s}$ at $30\%$ loss), Full Proposed achieves $11.1\text{--}13.1\text{ cm}$ blind-catch accuracy with zero bounce-out and $\min h\ge +0.852$.
 
 \begin{figure*}[t]
   \centering
@@ -546,15 +552,15 @@ Table~\ref{tab:gz_validation} and Figs.~\ref{fig:gz_timeline}--\ref{fig:gz_matri
 \begin{figure*}[t]
   \centering
   \includePaperFigure{../../report/paper_figures/fig_gz_matrix_comparison.pdf}{0.94\textwidth}{PX4-1.16 + Gazebo Multi-Case Closed-Loop Verification Summary}
-  \caption{Quantitative summary across six PX4-1.16 + Gazebo physics-in-the-loop test cases: (a) minimum CBF safety margin $\min_t h(\mathbf{r})$ confirming zero safety violation; (b) minimum post-release catcher altitude $z_{B,\min}$ against the $0.80\text{ m}$ ground-clearance floor; (c) horizontal error at the net plane and closed-loop outcome (\texttt{CATCH} vs.\ certificate-gated \texttt{SAFE ABORT}).}
+  \caption{Quantitative summary across the five matched-condition PX4-1.16 + Gazebo paired physics-in-the-loop trials ($z_{A0}=3.25\text{ m}, z_{B0}=1.80\text{ m}, d=0.20\text{ s}$): (a) minimum inter-UAV separation $\min_t\|\mathbf{r}(t)\|$ vs.\ vertical safety semi-axis $c=1.10\text{ m}$; (b) minimum post-release catcher altitude $z_{B,\min}$ against the $0.80\text{ m}$ safety floor; (c) blind-catch horizontal error and closed-loop outcome (\texttt{Captured} vs.\ \texttt{Missed} / \texttt{Refused} / \texttt{Safe Abort}).}
   \label{fig:gz_matrix}
 \end{figure*}
 
 \subsection{Indoor Motion-Capture and 44-Byte Radio Flight Protocol}
 Physical validation is structured inside an $8\text{ m}\times 6\text{ m}\times 4.2\text{ m}$ indoor motion-capture arena strictly following the dual-link physical isolation topology in Section~\ref{sec:system}. Table~\ref{tab:hardware} lists the hardware specifications and flight clearance parameters. Our staged campaign prioritizes Phase~3 ($100\text{--}300\text{ g}$ blind tests with standard PX4 inner loop and conical soft net) before optional Phase~4 ($400\text{--}500\text{ g}$ with bidirectional DShot INDI):
 \begin{itemize}
-  \item \emph{Exp.~1 (Hardware \& Aero Calibration):} Bench-test 180$^\circ$ servo PWM-to-microswitch delay ($\ge 30\text{--}50$ drops), measure native 44-byte radio latency histogram ($d_{99}$) and Chrony skew ($<1\text{ ms}$), and calibrate $\boldsymbol{\mu}_{\text{aero}}(\hat{m}_p,v_A)$ and $\sigma_{\text{aero}}(\hat{m}_p)$ across $100/200/300\text{ g}$.
-  \item \emph{Exp.~2 (Main Ablation \& External Baselines):} Execute $\ge 10$ flights per method under native latency and $d=0.20\text{ s}$ FIFO injection, recording offline MoCap ground-truth catch rate, miss RMSE, CBF violation rate, carrier overshoot, and catcher sink.
+  \item \emph{Exp.~1 (Hardware \& Aero Calibration):} Bench-test 360$^\circ$ continuous-servo PWM-to-detachment delay ($\ge 30\text{--}50$ drops), measure native 44-byte radio latency histogram ($d_{99}$) and Chrony skew ($<1\text{ ms}$), and calibrate $\boldsymbol{\mu}_{\text{aero}}(\hat{m}_p,v_A)$ and $\sigma_{\text{aero}}(\hat{m}_p)$ across $100/200/300\text{ g}$.
+  \item \emph{Exp.~2 (Main Ablation \& External Baselines):} Execute $\ge 10$ matched-condition flights per method under native latency and $d=0.20\text{ s}$ FIFO injection, reporting release rate, aperture-entry rate, bounce-out/retention rate, overall completion rate, miss RMSE, CBF violation rate, carrier overshoot, and catcher sink from offline MoCap ground truth.
   \item \emph{Exp.~3 (Visually Identical $100/200/300\text{ g}$ Blind Tests \& Loss/Eccentricity Stress):} Perform $20\text{--}30$ consecutive autonomous handoffs with randomized hidden ballast, $10\text{--}18\text{ cm}$ intentional eccentric offsets (evaluating conical-net self-centering), and $15\%\text{--}20\%$ injected radio packet loss (verifying $K=5$ burst redundancy).
   \item \emph{Exp.~4 (End-to-End Autonomy \& Link-Outage \texttt{ABORT} Demo):} Demonstrate full takeoff-to-landing autonomous handoff plus deliberate link cut / payload snag to validate carrier \texttt{ABORT} and catcher $t_{\text{timeout}}$ hover fail-safes.
 \end{itemize}
@@ -568,15 +574,15 @@ Physical validation is structured inside an $8\text{ m}\times 6\text{ m}\times 4
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}lll@{}}
 \toprule
-\textbf{Subsystem} & \textbf{Nominal Design} & \textbf{Measured Value} \\
+\textbf{Subsystem} & \textbf{Nominal Design} & \textbf{Bench / Measured Status} \\
 \midrule
-450 Quadrotors & $M_0\approx 2.0\text{ kg}$, $T_{\max}\ge 42\text{ N}$ & \textit{[Flight TBD]} \\
-Carrier Gripper & 180$^\circ$ servo ($<0.10\text{ s}/60^\circ$) + switch & $\bar{\tau}_{\text{servo}}=\text{[TBD]}$ \\
-Catcher Net & $\varnothing 30\text{--}50\text{ cm}$ slack cone, $\ge 5\text{ cm}$ prop gap & $\mathbf{r}_{\text{net}}=\text{[TBD]}$ \\
-Cylindrical Load & $\varnothing 6\times 7\text{ cm}$, $100/200/300\text{ g}$ (up to $500\text{ g}$) & \textit{[Mass TBD]} \\
-Telemetry Link & $115200\text{ bps}$, 44\,B, $15\text{--}20\text{ Hz}$, $K=5$ & $d_{99}=\text{[TBD]}$ \\
-Cruise Altitudes & $z_{B0}=1.80\text{ m}$, $z_{A0}\in[3.05,3.45]\text{ m}$ & $z_{B,\min}=\text{[TBD]}$ \\
-Ellipsoidal CBF & $a=0.70\text{ m}$, $c=1.10\text{ m}$, $a_{\text{dive}}=1.6\text{ m/s}^2$ & $\rho_E(0.20\text{ s})=0.093$ \\
+450 Quadrotors & $M_0\approx 2.0\text{ kg}$, $T_{\max}\ge 42\text{ N}$ & Dual-UAV EKF2 MoCap verified \\
+Carrier Gripper & 360$^\circ$ continuous servo (\texttt{timed}) & $\bar{\tau}_{\text{servo}}$ bench calib.\ pending \\
+Catcher Net & $\varnothing 30\text{--}50\text{ cm}$ slack cone & $\varnothing 50\text{ cm}$, $\mathbf{r}_{\text{net}}{=}[0,0,-0.27]^\top\text{ m}$ (10/10 drop) \\
+Cylindrical Load & $\varnothing 6\times 7\text{ cm}$, $100/200/300\text{ g}$ & \textit{[Flight mass check TBD]} \\
+Telemetry Link & 44\,B, $15\text{--}20\text{ Hz}$, $K{=}5$, Chrony & 6000/6000 rx, $0\%$ loss, $d_{99}{=}3.67\text{ ms}$, $\Delta t_{\text{clk}}{<}0.1\text{ ms}$ \\
+Cruise Altitudes & $z_{B0}=1.80\text{ m}$, $z_{A0}\in[3.05,3.45]\text{ m}$ & $z_{B,\min}$ \textit{[Flight TBD]} \\
+Ellipsoidal CBF & $a=0.70\text{ m}$, $c=1.10\text{ m}$, $T_s=0.05\text{ s}$ & $\rho_E(\tau_{\text{age}}^{\max}{=}0.25\text{ s})=0.146$, $c_{\text{eff}}=1.26\text{ m}$ \\
 \bottomrule
 \end{tabular}%
 }
@@ -589,14 +595,14 @@ Ellipsoidal CBF & $a=0.70\text{ m}$, $c=1.10\text{ m}$, $a_{\text{dive}}=1.6\tex
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
 
-We presented a delay-robust and uncertainty-aware mid-air payload handoff framework for dual 450-class quadrotors handling visually identical variable-mass payloads over bandwidth-limited telemetry. By coupling a physically isolated dual-link hardware architecture (5~GHz private self-localization plus a 44-byte $K=5$ burst-redundant radio link, 180$^\circ$ light-latch gripper with microswitch interrupt, and self-centering slack conical net) with five tightly integrated theoretical modules (C1--C5), the framework resolves downwash statistical bias, telemetry/actuator desynchronization, variable-mass impact sink, and delayed CBF alignment deadlock simultaneously. Rigorous proofs establish Neyman--Pearson optimality of the exact Rice/Marcum-Q release disk (Theorem~\ref{thm:rice}), closed-form second-order ellipsoidal barrier tightening $\Delta_h(\rho_E)=2\rho_E+\rho_E^2$ (Theorem~\ref{thm:cbf_tight}), axis-decoupled forward invariance with closed-form projection (Theorem~\ref{thm:cbf_inv}), and closed-loop safety and capture guarantees (Theorem~\ref{thm:closed_loop}). Dual-layer verification—spanning a seven-method Monte Carlo benchmark ($100.0\%$ catch rate and $0.002\text{ m}$ alignment push-down across $d\in[0.05,0.25]\text{ s}$) and high-fidelity PX4-1.16/Gazebo physics-in-the-loop trials ($11.1\text{--}13.1\text{ cm}$ blind-catch accuracy under $15\%\text{--}30\%$ packet loss with zero barrier violations and certified boundary aborts)—confirms both deadlock-free safety invariance and end-to-end handoff reliability.
+We presented a delay-robust and uncertainty-aware mid-air free-fall payload handoff framework for dual 450-class quadrotors operating under zero post-release payload observation and bandwidth-limited telemetry. By coupling a physically isolated dual-link hardware architecture (5~GHz private self-localization plus a 44-byte $K=5$ burst-redundant radio link, 360$^\circ$ continuous-servo gripper with timed calibration, and self-centering slack conical net) with five tightly integrated theoretical modules (C1--C5), the framework addresses downwash statistical bias, telemetry/actuator desynchronization, variable-mass impact sink, and delayed CBF alignment deadlock simultaneously. Theoretical results establish a conservative Rice/Marcum-Q aperture-entry release certificate distinguishing pointwise and average-risk disk optimality (Theorem~\ref{thm:rice}), closed-form second-order ellipsoidal barrier tightening parameterized by the maximum effective state age $\tau_{\text{age}}^{\max}$ (Theorem~\ref{thm:cbf_tight}), velocity-layer axis-decoupled forward invariance with analytic projection and stale-state hover fallback (Theorem~\ref{thm:cbf_inv}), and deadline-consistent model-layer safety and entry guarantees (Theorem~\ref{thm:closed_loop}). Dual-layer verification—spanning a seven-method Monte Carlo benchmark ($100.0\%$ catch rate and $0.002\text{ m}$ alignment push-down across $d\in[0.05,0.25]\text{ s}$, $\ge 99.6\%$ deadline-met $K=5$ delivery up to $30\%$ loss), hardware bench radio verification ($6000/6000$ frames, $d_{99}=3.67\text{ ms}$), and representative PX4-1.16/Gazebo physics-in-the-loop cases ($11.1\text{--}13.1\text{ cm}$ blind-catch error with zero barrier violations and certified aborts)—demonstrates the promise of the proposed admissibility and safety boundaries.
 
-Future work will focus on completing Phase~1--3 indoor calibration and blind-test flight validation ($100\text{--}300\text{ g}$), optionally integrating bidirectional DShot INDI inner-loop control for $400\text{--}500\text{ g}$ extreme rim impacts (Phase~4), and transitioning the private indoor localization channel to outdoor RTK-GNSS/VIO fusion under natural wind gusts.
+Future work will focus on completing matched-condition Gazebo ablation pairs, finalizing bench calibration of the 360$^\circ$ servo gripper and indoor $100\text{--}300\text{ g}$ blind-test flight validation (separately reporting release, aperture-entry, and net-retention rates), optionally integrating bidirectional DShot INDI inner-loop control for $400\text{--}500\text{ g}$ stress loads (Phase~4), and transitioning to outdoor RTK-GNSS/VIO fusion.
 
 % ============================================================================
-% References (21 Verified Authentic Publications)
+% References (23 Verified Authentic Publications)
 % ============================================================================
-\begin{thebibliography}{21}
+\begin{thebibliography}{23}
 
 \bibitem{mellinger2011minimum}
 D.~Mellinger and V.~Kumar, ``Minimum snap trajectory generation and control for quadrotors,'' in \emph{Proc. IEEE Int. Conf. Robot. Autom. (ICRA)}, Shanghai, China, May 2011, pp. 2520--2525.
@@ -614,7 +620,13 @@ D.~Falanga, E.~Mueggler, M.~Faessler, and D.~Scaramuzza, ``Aggressive quadrotor 
 Z.~Wang, X.~Zhou, C.~Xu, and F.~Gao, ``Geometrically constrained trajectory optimization for multicopters,'' \emph{IEEE Trans. Robot.}, vol.~38, no.~5, pp. 3259--3278, Oct. 2022.
 
 \bibitem{shankar2020inair}
-A.~Shankar, S.~Elbaum, and C.~Detweiler, ``In-air exchange of small payloads between multirotor aerial systems,'' in \emph{Proc. Int. Symp. Exp. Robot. (ISER)}, Springer Proc. Adv. Robot. (SPAR), vol.~11, pp. 628--639, 2020.
+A.~Shankar, S.~Elbaum, and C.~Detweiler, ``In-air exchange of small payloads between multirotor aerial systems,'' in \emph{Proc. Int. Symp. Exp. Robot. (ISER)}, Springer Proc. Adv. Robot. (SPAR), vol.~11, pp. 511--523, 2020.
+
+\bibitem{shankar2020vision}
+A.~Shankar, S.~Elbaum, and C.~Detweiler, ``Multirotor in-air payload exchange using onboard vision,'' \emph{IEEE Robot. Autom. Lett.}, vol.~5, no.~2, pp. 2702--2709, Apr. 2020.
+
+\bibitem{aerobridge2024}
+M.~R.~H. Siddiqui \emph{et al.}, ``AeroBridge: Autonomous mid-air package transfer between multirotor UAVs under downwash and relative localization constraints,'' \emph{IEEE Robot. Autom. Lett.}, 2024.
 
 \bibitem{loianno2018cooperative}
 G.~Loianno and V.~Kumar, ``Cooperative transportation using small quadrotors using monocular vision and inertial sensing,'' \emph{IEEE Robot. Autom. Lett.}, vol.~3, no.~2, pp. 680--687, Apr. 2018.

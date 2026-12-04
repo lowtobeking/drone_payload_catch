@@ -125,22 +125,27 @@ def run_delay_ablation(
             ]
             n_caught = int(round(sum(r['caught'] for r in rows)))
             n_abort = int(round(sum(r['aborted'] for r in rows)))
+            n_released = reps - n_abort
             n_viol = int(round(sum(r['safe_violated'] for r in rows)))
             n_dead = int(round(sum(r['deadlocked'] for r in rows)))
             catch_pct, ci_lo, ci_hi = wilson_ci(n_caught, reps)
-            miss_vals = np.array([r['miss_m'] for r in rows], dtype=float)
-            rmse = float(np.sqrt(np.mean(miss_vals ** 2)))
-            miss_std = float(np.std(miss_vals))
+            release_pct = 100.0 * n_released / reps
+            cond_catch_pct = round(100.0 * n_caught / n_released, 2) if n_released > 0 else None
+            rel_miss = np.array([r['miss_m'] for r in rows if r['aborted'] < 0.5], dtype=float)
+            rmse = round(float(np.sqrt(np.mean(rel_miss ** 2))), 4) if rel_miss.size > 0 else None
+            miss_std = round(float(np.std(rel_miss)), 4) if rel_miss.size > 0 else None
             drop_z = float(np.mean([r['drop_z_m'] for r in rows]))
             min_dist = float(np.min([r['min_dist_m'] for r in rows]))
             per_delay.append({
                 'delay_s': d,
+                'release_pct': round(release_pct, 2),
+                'cond_catch_pct': cond_catch_pct,
                 'catch_pct': round(catch_pct, 2),
                 'ci95_lo': round(ci_lo, 2),
                 'ci95_hi': round(ci_hi, 2),
                 'abort_pct': round(100.0 * n_abort / reps, 2),
-                'miss_rmse_m': round(rmse, 4),
-                'miss_std_m': round(miss_std, 4),
+                'miss_rmse_m': rmse,
+                'miss_std_m': miss_std,
                 'viol_pct': round(100.0 * n_viol / reps, 2),
                 'deadlock_pct': round(100.0 * n_dead / reps, 2),
                 'drop_z_m': round(drop_z, 3),
@@ -159,7 +164,7 @@ def plot_delay_ablation(data: Dict[str, Any]) -> None:
         y_catch = np.array([r['catch_pct'] for r in sw])
         y_lo = y_catch - np.array([r['ci95_lo'] for r in sw])
         y_hi = np.array([r['ci95_hi'] for r in sw]) - y_catch
-        y_rmse = np.array([r['miss_rmse_m'] for r in sw])
+        y_rmse = np.array([np.nan if r['miss_rmse_m'] is None else r['miss_rmse_m'] for r in sw], dtype=float)
 
         # 微小水平错位防止误差棒完全重叠
         dx = (idx - 3) * 0.0018
@@ -169,12 +174,13 @@ def plot_delay_ablation(data: Dict[str, Any]) -> None:
             linewidth=lw, markersize=5.5, capsize=2.8, capthick=1.0, elinewidth=1.0,
             zorder=10 if method == 'Full_Proposed' else 5,
         )
-        ax2.plot(
-            delays, y_rmse,
-            label=label, color=color, marker=marker, linestyle=ls,
-            linewidth=lw, markersize=5.5,
-            zorder=10 if method == 'Full_Proposed' else 5,
-        )
+        if np.any(np.isfinite(y_rmse)):
+            ax2.plot(
+                delays, y_rmse,
+                label=label, color=color, marker=marker, linestyle=ls,
+                linewidth=lw, markersize=5.5,
+                zorder=10 if method == 'Full_Proposed' else 5,
+            )
 
     # 左图：捕获成功率
     ax1.axhline(95.0, color='#444444', linestyle=':', linewidth=1.0, alpha=0.85)
@@ -696,11 +702,12 @@ def run_burst_loss(reps: int = 500) -> Dict[str, Any]:
                     fk = sender.poll_burst(t_tx)
                     assert fk is not None and len(fk) == tc.FRAME_SIZE
                     fifo.push(fk, t_tx)
-                # 在到达窗口末全部接收并做 CRC16 + 幂等去重
-                ready = fifo.pop_ready(t0 + 1.0)
+                # 仅统计在截止时间预算 t_deadline = t0 + 0.37 s 前送达且通过 CRC16 校验的有效事件帧
+                t_deadline = t0 + 0.37
+                ready = fifo.pop_ready(t_deadline)
                 got_event = False
                 for raw in ready:
-                    pkt, _, is_new = rx.receive(raw, t0 + 0.35)
+                    pkt, _, is_new = rx.receive(raw, t_deadline)
                     if pkt is not None and is_new:
                         got_event = True
                 if got_event:
@@ -814,13 +821,15 @@ def write_markdown_tables(all_results: Dict[str, Any]) -> None:
     # 表 1：d = 0.20 s 主战对照表
     lines.append('## 表 1：高延迟工况（$d = 0.20\\text{ s}$）下内部消融与外部基线综合对比')
     lines.append('')
-    lines.append('| Method | Catch Rate (%) [Wilson 95% CI] | Abort (%) | Miss RMSE (m) | Safety Viol. (%) | Drop $\\Delta z$ (m) |')
-    lines.append('| :--- | :---: | :---: | :---: | :---: | :---: |')
+    lines.append('| Method | Release (%) | Catch\\|Rel (%) | Overall Catch (%) [Wilson 95% CI] | Abort (%) | Miss RMSE (m) | Safety Viol. (%) | Drop $\\Delta z$ (m) |')
+    lines.append('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |')
     for method, label, *_ in METHOD_META:
         row = next(r for r in ab['methods'][method]['sweep'] if abs(r['delay_s'] - 0.20) < 1e-6)
         ci_str = f'{row["catch_pct"]:.1f}% [{row["ci95_lo"]:.1f}, {row["ci95_hi"]:.1f}]'
+        cond_str = f'{row["cond_catch_pct"]:.1f}%' if row['cond_catch_pct'] is not None else '---'
+        rmse_str = f'{row["miss_rmse_m"]:.3f}' if row['miss_rmse_m'] is not None else '---'
         lines.append(
-            f'| {label} | {ci_str} | {row["abort_pct"]:.1f}% | {row["miss_rmse_m"]:.3f} | '
+            f'| {label} | {row["release_pct"]:.1f}% | {cond_str} | {ci_str} | {row["abort_pct"]:.1f}% | {rmse_str} | '
             f'{row["viol_pct"]:.1f}% | {row["drop_z_m"]:.2f} |'
         )
     lines.append('')
@@ -835,7 +844,11 @@ def write_markdown_tables(all_results: Dict[str, Any]) -> None:
     lines.append(sep)
     for method, label, *_ in METHOD_META:
         sw = ab['methods'][method]['sweep']
-        cells = [f'{r["catch_pct"]:.1f}% ({r["miss_rmse_m"]:.3f}m)' for r in sw]
+        cells = [
+            f'{r["catch_pct"]:.1f}% ({r["miss_rmse_m"]:.3f}m)' if r['miss_rmse_m'] is not None
+            else f'{r["catch_pct"]:.1f}% (---)'
+            for r in sw
+        ]
         lines.append(f'| {label} | ' + ' | '.join(cells) + ' |')
     lines.append('')
 

@@ -42,10 +42,9 @@
 ### 2.1 核心硬件、机械爪与锥底软网约束（对齐当前实机方案）
 
 * **双机平台**：两架 450 轴距四旋翼无人机，单机空重 $M_0 \approx 2.0\text{ kg}$（含桨外径约 $0.70\text{ m}$，最大总推力 $T_{\max} \ge 42\text{ N}$，确保满载悬停油门 $\le 60\%$），搭载 PX4 兼容飞控与轻量 Linux 机载伴随计算机（Jetson Orin Nano / Xavier NX / 树莓派 5）。
-* **释放执行机构（A 机：舵机机械爪）**：
-  * 采用 **180° 高速金属齿位置舵机**（响应快于 $0.10\text{ s}/60^\circ$，替代早期低速 360° 连续旋转舵机；独立 $5\text{ V}/6\text{ V}$ UBEC 供电防拉低飞控电压）驱动对称式轻扣机械爪；
-  * **防单边刮蹭设计**：爪指张开行程比圆柱直径至少宽 $1.5\text{--}2.0\text{ cm}$，内壁采用低摩擦光滑面并配合圆柱上端浅卡槽轻扣（避免靠大摩擦力硬夹导致松手偏甩）；
-  * **脱扣硬中断感知**：爪内贴合处嵌装微型微动/光电开关直连机载板 GPIO，圆柱离爪瞬间产生硬中断精确锁定 $t_0$。
+* **释放执行机构（A 机：360° 连续舵机机械爪）**：
+  * 实机沿用 **360° 连续旋转舵机**（独立 $5\text{ V}/6\text{ V}$ UBEC 供电，采用台架标定后的 `timed` 模式）驱动对称式轻扣机械爪，并由 C2 闭式提前量 $\text{release\_lead}$ 显式吸收实测脱扣延迟 $\bar{\tau}_{\text{servo}}$（协议层亦完整兼容可选微动开关硬中断）；
+  * **防单边刮蹭设计**：爪指张开行程比圆柱直径至少宽 $1.5\text{--}2.0\text{ cm}$，内壁采用低摩擦光滑面并配合圆柱上端浅卡槽轻扣（避免靠大摩擦力硬夹导致松手偏甩）。
 * **接收执行机构（B 机：顶部支架套锥底松弛软网）**：
   * 采用细碳管或轻质 3D 打印顶环 + 4 根斜撑构成轻量化支架（整套 $\le 150\text{ g}$），开口直径 $30\text{--}50\text{ cm}$（典型有效半径 $r_{\text{basket}} = 0.20\text{--}0.25\text{ m}$）；边框外沿包覆薄 EVA 海绵条，避免偏心擦边硬弹；
   * **锥底松弛软尼龙网设计**：严禁绷紧成鼓面，网底自然下垂 $10\text{--}18\text{ cm}$ 呈微锥口袋状——一方面通过柔性织物变形吸收冲击动能防弹飞，另一方面使**圆柱体载荷落网后依靠重力自动滚回网心“自我定心”**，显著削减稳态偏心倾覆力矩；
@@ -96,12 +95,10 @@ $$\sigma_m(\hat{m}_p) = \sqrt{\sigma_{\text{rel,eff}}^2 + \sigma_{\text{track}}^
   * $\sigma_{\text{aero}}(\hat{m}_p)$：剔除均值飘移后的载荷气动随机散布标准差（$100\text{ g}$ 较大，$500\text{ g}$ 极小）。
 * **定位退化测试层**：纯动捕模式下 $\sigma_{\text{rel,eff}} \approx 0.002\text{ m}$；在面向室外 GNSS/UWB 退化的在环压力测试中，注入可控相对定位噪声 $\sigma_{\text{rel}} \approx 0.035\text{ m}$ 与绝对定位公共误差 $\sigma_{\text{abs}} \approx 0.212\text{ m}$ 以复现“相对 $\sigma$ vs 绝对 $\sigma$”的证书可行性边界。
 
-#### （3）定理 T1（精确 Rice / Marcum-Q 最优释放域）
-设网篮有效捕获半径为 $R = r_{\text{eff}} - r_{\text{margin}} > 0$（其中 $r_{\text{eff}} = r_{\text{basket}} - r_{\text{payload}}$）。条件捕获概率由一阶 Marcum-Q 函数精确给出：
-$$\mathbb{P}\!\left(\|\mathbf{m}\|_2 \le R \mid \hat{\boldsymbol{\delta}}\right) = 1 - Q_1\!\left(\frac{\|\hat{\boldsymbol{\delta}}\|_2}{\sigma_m(\hat{m}_p)},\, \frac{R}{\sigma_m(\hat{m}_p)}\right)$$
-由于 $Q_1(a, b)$ 关于非中心参数 $a \ge 0$ 严格单调递增，在给定风险容限 $\epsilon \in (0, 1)$（如 $\epsilon = 0.05$）下，满足 $\mathbb{P}(\|\mathbf{m}\|_2 \le R \mid \hat{\boldsymbol{\delta}}) \ge 1 - \epsilon$ 的最大可认证释放域为唯一中心圆盘：
-$$\mathcal{S}^*(\epsilon, \hat{m}_p) = \left\{\hat{\boldsymbol{\delta}} \in \mathbb{R}^2 : \|\hat{\boldsymbol{\delta}}\|_2 \le T(\epsilon, \hat{m}_p)\right\}$$
-其中阈值 $T(\epsilon, \hat{m}_p)$ 由二分法在 $< 0.2\text{ ms}$ 内在线求得；若 $1 - Q_1(0, R/\sigma_m) < 1 - \epsilon$，则 $T = 0$，证书判定不可行并强制触发安全弃投（`ABORT`）。
+#### （3）定理 T1（保守 Rice / Marcum-Q 入网口释放域）
+设网篮有效入网半径为 $R = r_{\text{eff}} - r_{\text{margin}} > 0$（其中 $r_{\text{eff}} = r_{\text{basket}} - r_{\text{payload}}$）。由于舵机时间抖动沿航向引入各向异性误差，以各向同性方差包络 $\boldsymbol{\Sigma}_m \preceq \sigma_m^2(\hat{m}_p, v_A)\mathbf{I}_2$ 给出条件**入网口（aperture-entry）概率**的保守下界（各向同性高斯下取等号）：
+$$\mathbb{P}\!\left(\|\mathbf{m}\|_2 \le R \mid \hat{\boldsymbol{\delta}}\right) \ge 1 - Q_1\!\left(\frac{\|\hat{\boldsymbol{\delta}}\|_2}{\sigma_m(\hat{m}_p, v_A)},\, \frac{R}{\sigma_m(\hat{m}_p, v_A)}\right)$$
+由于 $Q_1(a, b)$ 关于 $a \ge 0$ 严格单调递增：在逐点风险约束 $Q_1 \le \epsilon$ 下，最大可认证释放域为唯一中心圆盘 $\mathcal{S}_{\text{pw}}^* = \{\|\hat{\boldsymbol{\delta}}\|_2 \le T_{\text{pw}}(\epsilon, \hat{m}_p, v_A)\}$；在平均风险预算 $\alpha_{\text{risk}}$ 下，Neyman–Pearson 最优域同样为中心圆盘，但其半径 $T_{\text{avg}}(\alpha_{\text{risk}}, p)$ 依赖先验分布 $p(\hat{\boldsymbol{\delta}})$ 且一般不同于 $T_{\text{pw}}$。入网后的防弹跳保持率由锥底软网力学决定并在实验中单独统计。
 
 ---
 
@@ -114,8 +111,8 @@ $$\mathcal{S}^*(\epsilon, \hat{m}_p) = \left\{\hat{\boldsymbol{\delta}} \in \mat
    $$\text{release\_lead} > d_{\max} + \max\!\left(\bar{\tau}_{\text{servo}},\, T_{\text{burst}}\right) + T_{\text{margin}}$$
    * **典型取值校验**：当 $d_{\max} = 0.20\text{ s}$、$\bar{\tau}_{\text{servo}} = 0.06\text{ s}$、$T_{\text{burst}} = 0.12\text{ s}$、安全裕度 $T_{\text{margin}} = 0.05\text{ s}$ 时，取 $\text{release\_lead} = 0.40\text{ s}$；A 机在 $t_{\text{pwm}} = t_0^{\text{sched}} - \bar{\tau}_{\text{servo}}$ 发出舵机 PWM 脱扣指令（且在 $[t_{\text{pwm}}-0.2\text{ s},\, t_{\text{pwm}}]$ 施加近零水平加速度平飞软约束，消除重物摆动与刮蹭）。
 2. **安全取消窗口（Safe Abort Boundary）与双边兜底**：
-   * **A 机侧取消**：在 $t_{\text{abort}} = t_{\text{pwm}} - d_{\max}$ 之前，若 C1 证书失守或 CBF 触发紧急避障，A 机取消舵机动作并突发连发 `ABORT` 帧，终止交接。
-   * **B 机侧超时熔断**：B 机收到 `COMMIT` 后进入下潜待命；若在 $t_0^{\text{sched}} + d_{\max} + \Delta\tau_{\text{servo}}$ 之前仍未收到 A 机微动开关硬中断触发的 `RELEASED` 确认帧（说明载荷卡钩未脱扣或发生极端断链），B 机立即中止下潜并平稳拉起悬停。
+   * **A 机侧取消**：在 $t_{\text{abort}} = t_{\text{pwm}} - d_{\max} - T_{\text{burst}}$ 之前，若 C1 证书失守或 CBF 触发紧急避障，A 机取消舵机动作并突发连发 `ABORT` 帧，终止交接。
+   * **B 机侧截止时间一致的超时熔断**：B 机收到 `COMMIT` 后进入下潜待命；若在 $t_{\text{timeout}} = t_0^{\text{sched}} + \Delta\tau_{\text{servo}} + T_{\text{burst}} + d_{\max}$ 之前仍未收到 `RELEASED` 确认帧（保证最晚脱扣时第 $K$ 帧在最大延迟 $d_{\max}$ 下仍不误超时），B 机立即中止下潜并平稳拉起悬停。
 3. **无动捕载荷依赖的纯弹道自主拦截**：
    一旦微动开关触发并经数传发回离钩初态 $(\mathbf{p}_0, \mathbf{v}_0, t_0, \hat{m}_p)$，B 机**完全不读取动捕载荷位置**，而是依据标定后的二次气动阻力与均值尾流模型在线积分预测载荷轨迹：
    $$\dot{\mathbf{v}}_p = \mathbf{g} - c_d(\hat{m}_p)\|\mathbf{v}_p\|_2\mathbf{v}_p, \qquad \mathbf{p}_{\text{land}}^{\text{pred}}(t_c) = \mathbf{p}_{p,xy}(t_c) + \boldsymbol{\mu}_{\text{aero}}(\hat{m}_p, \mathbf{v}_0)$$
@@ -159,7 +156,7 @@ $$\Delta z(\hat{m}_p) = 1.55 - 0.50\cdot(\hat{m}_p - 0.10) \in [1.35,\, 1.55]\te
    $$\Delta z_{\text{brake}} \approx |v_{Bz}^+|\tau_{\text{lag}} + \frac{(v_{Bz}^+)^2}{2a_{\text{brake}}} = 0.149 + 0.455 \approx 0.604\text{ m}$$
    叠加柔性网兜下陷与阻抗缓冲余量 $\Delta z_{\text{sag}} \approx 0.12\text{ m}$，B 机从巡航高度至最低点的**总下沉行程**为：
    $$\Delta z_{\text{total}} = \Delta z_{\text{dive}} + \Delta z_{\text{brake}} + \Delta z_{\text{sag}} \approx 0.263 + 0.604 + 0.120 \approx \mathbf{0.99\text{ m}}$$
-   * **室内安全高度结论**：必须将 B 机巡航高度抬升至 **$z_{B0} \in [1.7, 1.9]\text{ m}$**（典型 $1.80\text{ m}$），从而保证满载接载最低点 $z_{B,\min} \ge 0.81\text{ m}$，彻底避开地面效应与触地风险；对应 A 机巡航高度为 $z_{A0} = z_{B0} + \Delta z(\hat{m}_p) \in [3.05, 3.45]\text{ m}$，完美契合 $4.0\text{--}4.5\text{ m}$ 级室内动捕飞场顶棚净空。
+   * **室内安全高度结论**：Phase 3 主力 $100\text{--}300\text{ g}$ 在 $z_{B0}=1.80\text{ m}$ 下净空充裕（$z_{B,\min}\in[1.01,1.23]\text{ m}$）；$500\text{ g}$ 为**模型压力极限工况**（$z_{B0}=1.80\text{ m}$ 时名义最低 $0.813\text{ m}$，若取 $1.70\text{ m}$ 则降至 $0.713\text{ m}<0.80\text{ m}$，故 Phase 4 重载需 $z_{B0}\ge 1.85\text{--}1.90\text{ m}$ 并核验制动能力）；对应 A 机巡航高度为 $z_{A0} = z_{B0} + \Delta z(\hat{m}_p) \in [3.05, 3.45]\text{ m}$。
 
 #### （3）先验质量整定的变阻抗缓冲 + 双时间尺度 INDI 抗偏心控制
 * **外环质量自适应变导纳/阻抗**：利用 A 机共享的 $\hat{m}_p$ 在触网前预先整定垂向虚拟刚度 $K_d(\hat{m}_p)$ 与阻尼 $D_d(\hat{m}_p)$（轻载高刚度快锁位，重载低刚度大阻尼吸能防二次弹跳），并在检测到 IMU 加速度冲击阶跃瞬间立即注入 $+\hat{m}_p g$ 推力前馈补偿稳态重力增量。
@@ -178,19 +175,13 @@ $$\mathbf{P} = \text{diag}\!\left(\frac{1}{a^2},\, \frac{1}{a^2},\, \frac{1}{c^2
 $$h(\mathbf{r}) = \mathbf{r}^\top \mathbf{P}\mathbf{r} - 1 = \|\mathbf{P}^{1/2}\mathbf{r}\|_2^2 - 1$$
 物理意义：水平方向允许两机对齐至 $0.70\text{ m}$ 外侧安全避让，垂向刚性防撞与桨盘安全底线设为 $1.10\text{ m}$。
 
-#### （2）消除隐性死锁的关键：单边延迟分轴界 + 速度前向预测
-在 B 机端执行 CBF 时，B 机通过本地 Wi-Fi 动捕精确获知自身实时位姿 $\mathbf{p}_B(t)$（**不存在通信延迟**），误差**仅来自 A 机的延迟数传包**（包龄 $\tau = t - t_{\text{send}} \in [0, d_{\max}]$）。利用数传帧中同时携带的 $\mathbf{p}_A(t-\tau)$ 与 $\mathbf{v}_A(t-\tau)$，B 机执行一阶速度前向预测：
+#### （2）消除隐性死锁的关键：最大有效状态年龄 $\tau_{\text{age}}^{\max}$ + 速度前向预测 + 超龄退避
+在 B 机端执行 CBF 时，B 机通过本地 Wi-Fi 动捕精确获知自身实时位姿 $\mathbf{p}_B(t)$（**不存在通信延迟**），误差**仅来自 A 机的延迟数传包**。计入 $15\text{--}20\text{ Hz}$ 发送周期 $T_s$ 与最多 $k_{\max}$ 帧连续丢包，零阶保持期间最大有效**状态年龄**为 $\tau_{\text{age}}^{\max} \triangleq d_{\max} + (k_{\max}+1)T_s$（$\tau(t) \le \tau_{\text{age}}^{\max}$）。利用最新收到的 $\mathbf{p}_A(t-\tau)$ 与 $\mathbf{v}_A(t-\tau)$，B 机执行一阶速度前向预测：
 $$\hat{\mathbf{p}}_A(t) = \mathbf{p}_A(t-\tau) + \mathbf{v}_A(t-\tau)\tau, \qquad \hat{\mathbf{v}}_A(t) = \mathbf{v}_A(t-\tau), \qquad \hat{\mathbf{r}}(t) = \hat{\mathbf{p}}_A(t) - \mathbf{p}_B(t)$$
-设交接巡航与脱离期间 A 机各轴加速度有界：$|a_{A,x}|, |a_{A,y}| \le a_{A,xy}^{\max}$、$|a_{A,z}| \le a_{A,z}^{\max}$。由泰勒展开余项，位置预测误差 $\mathbf{e}_r(t) = \mathbf{r}(t) - \hat{\mathbf{r}}(t) = \mathbf{p}_A(t) - \hat{\mathbf{p}}_A(t)$ 与速度误差 $\mathbf{e}_v(t) = \mathbf{v}_A(t) - \hat{\mathbf{v}}_A(t)$ 从过度保守的一阶 $v_A d$ 直接压降至**二阶加速度项**：
-$$\|\mathbf{e}_{r,xy}(t)\|_2 \le \frac{1}{2}a_{A,xy}^{\max} d_{\max}^2, \qquad |e_{r,z}(t)| \le \frac{1}{2}a_{A,z}^{\max} d_{\max}^2$$
-$$\|\mathbf{e}_{v,xy}(t)\|_2 \le a_{A,xy}^{\max} d_{\max}, \qquad |e_{v,z}(t)| \le a_{A,z}^{\max} d_{\max}$$
-由此得到紧致的**各向异性椭球归一化分轴误差上界** $\rho_E$ 与 $\rho_v$：
-$$\rho_E \triangleq \sqrt{\left(\frac{\frac{1}{2}a_{A,xy}^{\max} d_{\max}^2}{a}\right)^2 + \left(\frac{\frac{1}{2}a_{A,z}^{\max} d_{\max}^2}{c}\right)^2}, \qquad \rho_v \triangleq \sqrt{\left(\frac{a_{A,xy}^{\max} d_{\max}}{a}\right)^2 + \left(\frac{a_{A,z}^{\max} d_{\max}}{c}\right)^2}$$
+设交接巡航与脱离期间 A 机各轴加速度有界，将位置与速度预测误差按 $\tau_{\text{age}}^{\max}$ 压降至二阶/一阶项：
+$$\rho_E \triangleq \sqrt{\left(\frac{\frac{1}{2}a_{A,xy}^{\max} (\tau_{\text{age}}^{\max})^2}{a}\right)^2 + \left(\frac{\frac{1}{2}a_{A,z}^{\max} (\tau_{\text{age}}^{\max})^2}{c}\right)^2}, \qquad \rho_v \triangleq \sqrt{\left(\frac{a_{A,xy}^{\max} \tau_{\text{age}}^{\max}}{a}\right)^2 + \left(\frac{a_{A,z}^{\max} \tau_{\text{age}}^{\max}}{c}\right)^2}$$
 
-> **数值无死锁校验**：取室内编队典型机动界 $a_{A,xy}^{\max} = 3.0\text{ m/s}^2$、$a_{A,z}^{\max} = 2.0\text{ m/s}^2$、$a = 0.70\text{ m}$、$c = 1.10\text{ m}$：
-> * 当 $d_{\max} = 0.20\text{ s}$ 时：$\frac{1}{2}a_{xy}d^2 = 0.06\text{ m}$，$\frac{1}{2}a_z d^2 = 0.04\text{ m}$，得 **$\rho_E = 0.093$**，等效收紧垂向安全界仅为 $c_{\text{eff}} = c(1+\rho_E) = \mathbf{1.20\text{ m}}$；
-> * 即使在 $d_{\max} = 0.25\text{ s}$ 极端延迟压力测试下：得 **$\rho_E = 0.146$**，$c_{\text{eff}} = \mathbf{1.26\text{ m}}$；
-> * 两种工况均严格小于自适应垂向间距 $\Delta z(\hat{m}_p) \in [1.35, 1.55]\text{ m}$，**从数学与物理上彻底根除上下对正死锁**！
+> **状态年龄无死锁校验与超龄熔断**：取 $a_{A,xy}^{\max} = 3.0\text{ m/s}^2$、$a_{A,z}^{\max} = 2.0\text{ m/s}^2$、$a = 0.70\text{ m}$、$c = 1.10\text{ m}$：在 $d_{\max}=0.20\text{ s}, 20\text{ Hz} (T_s=0.05\text{ s}, k_{\max}=0)$ 下，$\tau_{\text{age}}^{\max}=0.25\text{ s}$，得 **$\rho_E = 0.146$**、$c_{\text{eff}} = \mathbf{1.26\text{ m}} < \Delta z(\hat{m}_p) \in [1.35, 1.55]\text{ m}$；若实时包龄 $\tau(t) > \tau_{\text{age}}^{\max}$，立即触发**超龄悬停退避**（$\mathbf{v}_B^*=\mathbf{0}$）并中止任务。前向不变性证明严格限定于定理 T3 的连续速度层模型内，PX4 内环跟踪滞后作为实证验证项。
 
 #### （3）定理 T2–T3（闭式收紧量 $\Delta_h(\rho_E)$ 与前向不变性）
 由范数三角不等式 $\|\mathbf{P}^{1/2}\mathbf{r}\|_2 \ge \|\mathbf{P}^{1/2}\hat{\mathbf{r}}\|_2 - \|\mathbf{P}^{1/2}\mathbf{e}_r\|_2 \ge \|\mathbf{P}^{1/2}\hat{\mathbf{r}}\|_2 - \rho_E$，要确保真实状态满足 $h(\mathbf{r}) \ge 0$（即 $\|\mathbf{P}^{1/2}\mathbf{r}\|_2 \ge 1$），充分条件为 $\|\mathbf{P}^{1/2}\hat{\mathbf{r}}\|_2 \ge 1 + \rho_E$，等价于闭式障碍函数收紧：

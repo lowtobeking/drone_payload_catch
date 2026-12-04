@@ -324,6 +324,36 @@ def required_release_lead(
     return float(d_max) + max(float(tau_servo_mean), float(t_burst)) + float(t_margin)
 
 
+def required_released_timeout_offset(
+    d_max: float,
+    delta_tau_servo: float = 0.05,
+    t_burst: float = 0.12,
+) -> float:
+    """B 机等待 RELEASED 突发帧的最小安全超时偏移：Δτ_servo + T_burst + d_max。
+
+    保证即便物理脱扣发生在最晚时刻 t0_sched + Δτ_servo、前 K-1 帧全丢、
+    第 K 帧以最大单向延迟 d_max 到达，也能在超时熔断前被有效接收。
+    """
+    return max(0.0, float(delta_tau_servo)) + max(0.0, float(t_burst)) + max(0.0, float(d_max))
+
+
+def deadline_event_delivery_prob(
+    p_loss: float,
+    k_burst: int,
+    budget_s: float,
+    d_max: float,
+    burst_dt_s: float = 0.03,
+) -> Tuple[int, float]:
+    """计算截止时间预算 `budget_s` 内可及时送达的有效帧数 K_eff 与事件送达概率 1 - p_loss^{K_eff}。"""
+    p = min(1.0, max(0.0, float(p_loss)))
+    k_max = max(1, int(k_burst))
+    if float(budget_s) < float(d_max):
+        return 0, 0.0
+    dt = max(1e-6, float(burst_dt_s))
+    k_eff = min(k_max, int(math.floor((float(budget_s) - float(d_max)) / dt + 1e-9)) + 1)
+    return k_eff, 1.0 - (p ** k_eff)
+
+
 def _selftest() -> bool:
     pkt = TelemetryPacket(
         seq_id=42, msg_type=MSG_COMMIT, phase_code=3, t_send=100.25,
@@ -350,6 +380,11 @@ def _selftest() -> bool:
     _, _, is_new1 = rx.receive(f1, 10.11)
     assert is_new1 is False and rx.dup_event_count == 1
     assert abs(required_release_lead(0.20, 0.06, 0.12, 0.05) - 0.37) < 1e-9
+    assert abs(required_released_timeout_offset(0.20, 0.05, 0.12) - 0.37) < 1e-9
+    k_eff_ok, p_deliv_ok = deadline_event_delivery_prob(0.30, 5, budget_s=0.32, d_max=0.20, burst_dt_s=0.03)
+    assert k_eff_ok == 5 and abs(p_deliv_ok - (1.0 - 0.30 ** 5)) < 1e-9
+    k_eff_tight, _ = deadline_event_delivery_prob(0.30, 5, budget_s=0.20, d_max=0.20, burst_dt_s=0.03)
+    assert k_eff_tight == 1
     # 伪帧头 0xAA55 + 粘包流式提取
     bs_pkt = pack_b_status(
         seq_id=7, t_send=20.5, ready=True, feasible=True,

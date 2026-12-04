@@ -79,6 +79,18 @@ class EllipsoidCBFParams:
     v_max: float = 5.0       # B 机速度范数上限 (m/s)
 
 
+def max_state_age(
+    d_max: float,
+    tx_period_s: float = 0.0,
+    max_consec_drops: int = 0,
+) -> float:
+    """计算计入采样保持周期与连续丢包后的最大有效状态年龄 τ_age^max = d_max + (k_max + 1)·T_s。"""
+    d = max(0.0, float(d_max))
+    ts = max(0.0, float(tx_period_s))
+    k = max(0, int(max_consec_drops))
+    return d + (k + 1) * ts if ts > 0.0 else d
+
+
 def ellipsoid_error_bounds(
     d_max: float,
     a: float = 0.70,
@@ -86,7 +98,10 @@ def ellipsoid_error_bounds(
     a_xy_max: float = 3.0,
     a_z_max: float = 2.0,
 ) -> Tuple[float, float]:
-    """计算椭球归一化空间下的二阶位置误差界 ρ_E 与一阶速度误差界 ρ_v。"""
+    """计算椭球归一化空间下的二阶位置误差界 ρ_E 与一阶速度误差界 ρ_v。
+
+    注：当存在离散采样周期 T_s 与连续丢包 k_max 时，调用方应传入 τ_age^max = max_state_age(d_max, T_s, k_max)。
+    """
     d = max(0.0, float(d_max))
     a = max(float(a), 1e-6)
     c = max(float(c), 1e-6)
@@ -119,19 +134,25 @@ def project_ellipsoid_cbf(
     alpha: float = 1.5,
     v_max: float = 5.0,
     v_b_bound: Optional[float] = None,
+    tx_period_s: float = 0.0,
+    max_consec_drops: int = 0,
 ) -> Tuple[np.ndarray, Dict[str, float]]:
-    """速度前向预测 + 分轴各向异性椭球延迟鲁棒 CBF（闭式解析投影）。
+    """速度前向预测 + 分轴各向异性椭球延迟鲁棒 CBF（闭式解析投影 + 超龄安全退避）。
 
+    当 `tx_period_s > 0` 时，自动按最大有效状态年龄 τ_age^max = d_max + (k_max + 1)·T_s 收紧屏障；
+    若实时包龄 `age_tau > τ_age^max`，触发超龄安全退避（`stale=1.0`，返回零速悬停）。
     坐标约定：支持任意一致的 3D 笛卡尔系（NED 或 ENU），第 0/1 轴为水平，第 2 轴为垂向。
-    返回 `(v_safe, info)`，其中 `info` 含 `h_rob`, `rho_e`, `c_eff`, `delta_h`, `delta_h_dot`, `active`。
+    返回 `(v_safe, info)`，其中 `info` 含 `h_rob`, `rho_e`, `c_eff`, `delta_h`, `delta_h_dot`, `active`, `stale`, `tau_age_max`。
     """
     v_nom_arr = np.asarray(v_nom, float).reshape(3)
     p_a = np.asarray(p_a_del, float).reshape(3)
     v_a = np.asarray(v_a_del, float).reshape(3)
     p_b_arr = np.asarray(p_b, float).reshape(3)
 
-    d = max(0.0, float(d_max))
-    tau = max(0.0, min(float(age_tau), d)) if d > 0.0 else 0.0
+    tau_age_max = max_state_age(d_max, tx_period_s=tx_period_s, max_consec_drops=max_consec_drops)
+    raw_age = max(0.0, float(age_tau))
+    stale = bool(tau_age_max > 0.0 and raw_age > tau_age_max + 1e-9)
+    tau = min(raw_age, tau_age_max) if tau_age_max > 0.0 else 0.0
     p_a_hat = p_a + v_a * tau
     r_hat = p_a_hat - p_b_arr
 
@@ -140,28 +161,32 @@ def project_ellipsoid_cbf(
     p_diag = np.array([1.0 / (a * a), 1.0 / (a * a), 1.0 / (c * c)], dtype=float)
     p_sqrt = np.array([1.0 / a, 1.0 / a, 1.0 / c], dtype=float)
 
-    rho_e, rho_v = ellipsoid_error_bounds(d, a=a, c=c, a_xy_max=a_xy_max, a_z_max=a_z_max)
+    rho_e, rho_v = ellipsoid_error_bounds(tau_age_max, a=a, c=c, a_xy_max=a_xy_max, a_z_max=a_z_max)
     delta_h = ellipsoid_tightening(rho_e)
     h_nom = float(np.sum(p_diag * r_hat * r_hat)) - 1.0
     h_rob = h_nom - delta_h
 
-    # 分轴各向异性导数扰动上界 Δ_ḣ（避免水平最大加速度污染垂向对正约束）
+    # 分轴各向异性导数扰动上界 Δ_ḣ（使用 τ_age^max，避免采样保持期间低估误差界）
     term_axis = 2.0 * (
-        ((abs(r_hat[0]) + abs(r_hat[1])) / (a * a)) * max(0.0, float(a_xy_max)) * d
-        + (abs(r_hat[2]) / (c * c)) * max(0.0, float(a_z_max)) * d
+        ((abs(r_hat[0]) + abs(r_hat[1])) / (a * a)) * max(0.0, float(a_xy_max)) * tau_age_max
+        + (abs(r_hat[2]) / (c * c)) * max(0.0, float(a_z_max)) * tau_age_max
     )
     vb_cap = float(v_max if v_b_bound is None else min(v_max, max(0.0, v_b_bound)))
-    # 保守估计 ‖P^{1/2} v_B‖ ≤ vb_cap / min(a, c)
     vb_norm_p = vb_cap / min(a, c)
     va_norm_p = float(np.linalg.norm(p_sqrt * v_a))
     term_cross = 2.0 * rho_e * (va_norm_p + vb_norm_p + rho_v)
     delta_h_dot = term_axis + term_cross
 
-    n = 2.0 * p_diag * r_hat
-    b_rob = 2.0 * float(np.dot(r_hat, p_diag * v_a)) + float(alpha) * h_rob - delta_h_dot
+    if stale:
+        # 超龄熔断：包龄超过 τ_age^max 时不再信任预测位姿，指令零速安全悬停等待重连/中止
+        v_safe = np.zeros(3, dtype=float)
+        active = True
+    else:
+        n = 2.0 * p_diag * r_hat
+        b_rob = 2.0 * float(np.dot(r_hat, p_diag * v_a)) + float(alpha) * h_rob - delta_h_dot
+        v_safe = project_cbf(v_nom_arr, n, b_rob, float(v_max))
+        active = bool(float(np.linalg.norm(v_safe - v_nom_arr)) > 1e-9)
 
-    v_safe = project_cbf(v_nom_arr, n, b_rob, float(v_max))
-    active = bool(float(np.linalg.norm(v_safe - v_nom_arr)) > 1e-9)
     info = {
         'h_nom': h_nom,
         'h_rob': h_rob,
@@ -172,6 +197,8 @@ def project_ellipsoid_cbf(
         'delta_h': delta_h,
         'delta_h_dot': delta_h_dot,
         'active': float(active),
+        'stale': float(stale),
+        'tau_age_max': tau_age_max,
     }
     return v_safe, info
 
@@ -223,6 +250,18 @@ def _selftest() -> bool:
         v_b_bound=1.5,
     )
     assert info['h_rob'] > 0.0 and abs(v_safe[2]) < 1e-9, f'unexpected deflection: {v_safe}, {info}'
+    # 状态年龄上界与超龄安全退避自测
+    assert abs(max_state_age(0.20, tx_period_s=0.05, max_consec_drops=0) - 0.25) < 1e-9
+    v_stale, info_stale = project_ellipsoid_cbf(
+        v_nom=[1.0, 0.0, 0.0],
+        p_a_del=[0.0, 0.0, -3.25],
+        v_a_del=[1.0, 0.0, 0.0],
+        p_b=[0.20, 0.0, -1.80],
+        age_tau=0.31,
+        d_max=0.20,
+        tx_period_s=0.05,
+    )
+    assert info_stale['stale'] == 1.0 and float(np.linalg.norm(v_stale)) == 0.0
     print(f'keepout 自测通过 (rho_e={rho_e:.4f}, c_eff={info["c_eff"]:.3f}m)')
     return True
 
