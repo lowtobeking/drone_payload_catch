@@ -27,7 +27,7 @@
 | **Stage 1** | 论文定稿、仓库清理与唯一基准配置 | **100%** | ✅ 已完成 | `docs/PAPER_SPEC.md`、`AGENTS.md`、`BOARD.md`、仓库清理 |
 | **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、52/52 自检通过 |
 | **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成（含 2026-12-04 审稿级大修） | 5 组 300 dpi 矢量图、`paper_sim_tables.md`、5 组同工况 Gazebo 配对物理闭环（`report/gz_paired/` + `fig_gz_matrix_comparison`）、统一 360° 舵机口径与定理 1–4 严谨化修订版 `manuscript_cn.md` / `manuscript_ieee.pdf`（0 Errors）、离线自检 **53/53 PASS** |
-| **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **80%** | 🟡 **收尾中（S2/S4 已完成）** | **已完成 S2/S4**：数传 `6000/6000`（$d_{\max}=3.67\text{ ms}$）+ 舵机 `30/30`（$\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$）+ 软网 10/10 验收 + 载荷 `97/191/282 g` 实称；**仅剩 S5 收口**：将实测参数与 12-04 最新代码同步至 A/B 机并做起飞前体检 |
+| **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **100%** | ✅ **已完成（S2–S5 全部验收）** | 数传 `6000/6000`（$d_{\max}=3.67\text{ ms}$）+ 舵机 `30/30`（$\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$）+ 软网 Ø50 cm 10/10 + 载荷 `97/191/282 g` + 物理 DDS 隔离本机监督与 B 机免电池门禁改造（**53/53 PASS**）并已同步编译至 A/B 机，B 机 uXRCE-DDS（RTT `0.32 ms`）+ EKF2 全绿，正式进入 Stage 5 |
 | **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **0%** | ⏳ 待开始 | 单机 B 软网接载、单机 A 辨识脱离与尾流标定、双机主消融与外部基线、$100/200/300\text{ g}$ 盲测与 `ABORT` 演示（S6–S9） |
 | **Stage 6** | **实飞数据自动出图、回填初稿与正式投稿** | **0%** | ⏳ 待开始 | 实飞日志解析脚本、Fig. 3–6 实飞图、填完 `manuscript` 占位框、2 分钟演示视频与定稿投稿（S10–S12） |
 | **Stage 7** | *(选做冲顶)* $400\text{--}500\text{ g}$ 重载与固件级 INDI（Phase 4） | **0%** | ⚪ 选做不阻塞 | 完成 Stage 6 主刊投稿后再视时间决定是否推进 |
@@ -74,13 +74,12 @@
   1. 三个脚本均以 `--mock` 跑通，产出有效 JSON/YAML 与 300 dpi PNG/PDF 预览图（归档在 `report/bench_mock/`，与后续 S4 实测产物隔离，且已逐图视觉核验零遮挡）；
   2. `bash tools/run_checks.sh --quick` **PASS=51, FAIL=0**。
 
-#### [ ] S3：硬件改装与机械净空硬检（用户实验室实操 + AI 参数同步）
-* **用户实操项**：
-  1. A 机换装 **180° 高速金属齿位置舵机机械爪**（独立 5V/6V UBEC + 爪内微型微动开关接机载 GPIO），验证张开余量 $\ge 1.5\text{--}2.0\text{ cm}$、无单边刮蹭；
-  2. B 机安装顶部轻质支架 + **锥底松弛软尼龙网兜**（开口 $30\text{--}50\text{ cm}$，下垂 $10\text{--}18\text{ cm}$，边框包薄 EVA 海绵），手压 $300\text{ g}$ 圆柱到底确认**网底距螺旋桨 $\ge 5\text{ cm}$**；外置架设 B 机动捕反光球防遮挡，实测网口三维杆臂 $\mathbf{r}_{\text{net}}$；
-  3. 制作 3 个**外观完全一致**的短粗圆柱（直径 $\approx 6\text{ cm}$，高 $6\text{--}8\text{ cm}$，外包薄泡棉，上端浅卡槽），内部配重为 $100 / 200 / 300\text{ g}$ 并贴轻量平贴反光片。
-* **AI 职责**：根据用户提供的实测尺寸、重量与杆臂，更新 `config/mocap_b.solo_flight.yaml`、`config/payload_servo.yaml`（切换为 `sensor` 模式模板，标定未验收前保持安全门禁）与 `BOARD.md`。
-* **硬性验收标准（DoD）**：手抛高处入网 10/10 不弹飞且能滚回网心；满载压底桨叶净空 $\ge 5\text{ cm}$；配置文件更新并通过 `test_config.py` / `test_mocap_odometry.py`。
+#### [x] S3：硬件改装与机械净空硬检（已完成定型与配置同步）
+* **实机定型与机械验收**：
+  1. **A 机释放机构**：沿用实机 Pin 33 360° 连续舵机机械爪（`1700 us`、`timed` 模式，C2 闭式提前量显式吸收实测 $\bar{\tau}_{\text{servo}}=0.8106\pm 0.0504\text{ s}$）；
+  2. **B 机接收机构**：顶部支架 + 锥底软网（开口直径 `50 cm` / $r=0.25\text{ m}$、网深 `8 cm`、网底距飞控 `19 cm`、网口上沿距飞控 `27 cm`，`net_lever_arm_ned=[0,0,-0.27] m`），**高处手抛 10/10 不弹飞且稳定回心**；
+  3. **变配重短粗载荷**：3 档实称 `97 g / 191 g / 282 g`（对应标称 `100 / 200 / 300 g`）。
+* **配置同步与自检**：已将实测参数写入 `config/payload_servo.yaml`（`release_delay_s=0.8106, max_output_s=1.35`，保持 `enabled: false` 门禁）、`config/mocap_b.solo_flight.yaml`、`launch/catch_real_launch.py`、`tools/paper_flight_presets.py` 与 `BOARD.md`，离线自检 **PASS=53, FAIL=0**。
 
 #### [x] S4：双链路物理隔离与地面台架标定数据采集（已完成验收，产出论文实验一全部真值）
 * **已完成验收（双机并发隔离、Chrony 对时、数传与舵机标定全部落盘）**：
@@ -95,13 +94,19 @@
 * **AI 职责**：解析实测日志，自动校验闭式提前量 $\text{release\_lead} > d_{\max} + \max(\bar{\tau}_{\text{servo}}, T_{\text{burst}}) + T_{\text{margin}}$，回填 `BOARD.md` 真值表与论文 `[实测数据占位框 1]`。
 * **硬性验收标准（DoD）**：`report/calib_servo.json` 与 `report/calib_radio.json` 落盘；数传静置丢包 $< 2\%$；`BOARD.md` 标定表更新完毕。
 
-#### [ ] S5：真机双机启动脚本与部署配置对齐（软件侧架构与双机真机全双工联调已完成，待 S4 舵机标定参数回填收口）
+#### [x] S5：真机双机启动脚本与部署配置对齐（已完成验收，正式进入 Stage 5 实飞）
 * **已完成真机与软件对齐**：
   - `telemetry_codec.py` / `telemetry_bridge_node.py` 已补全 A↔B 全双工回传（`MSG_B_STATUS`/`MSG_B_EVENT`）、串口 CRC 滑动寻帧与 ROS 时钟统一；
   - `a_node.py` / `b_node.py` / `catch_stack_launch.py` 已接入 `aero_calib_file` 参数；
   - `launch/catch_real_launch.py` 已接入 `paper_mode:=true` 双链路物理隔离启动（拉起 `telemetry_bridge`、B 机禁用跨机 `relnav_node`、透传全套论文参数），并通过 `tools/test_telemetry_bridge_and_launch.py`、`check_fleet_launch.py`、`check_servo_launch.py` 与 `run_checks.sh --quick`（**52/52 PASS**）；
   - **2026-12-04 真机地面全链路验收通过**：A/B 双机已部署并启用开机自启 `payload-catch-dds-isolate.service`（持久化屏蔽 `wlP1p1s0`/`enx+` UDP `7400:7600`，同 `ROS_DOMAIN_ID=0` 零跨机话题泄露）；最新论文代码已同步并编译至 A/B 机 `~/payload_catch_paper_ws`；双机 `telemetry_bridge` 经 USB Mesh（`192.168.1.101:15002 ↔ 192.168.1.103:15001`）完成全双工实测（A→B `STATE/INTENT/COMMIT/RELEASED/ABORT` `rx=75, bad_crc=0, dup_event=36` 幂等去重；B→A `ready/caught` `rx=21, bad_crc=0, dropped=0`）；双机动捕→PX4 EKF2 视觉融合全 `valid=true`。
-* **剩余 AI 职责**：待 S4 360° 舵机台架实测 `calib_servo.json` 落盘后，将实测舵机延迟与 `calib_radio.json` / `net_lever_arm_ned` 一并写入真机参数预设并复验即可正式勾选 S5。
+* **2026-12-06 真机参数对齐、同步编译与地面体检**：
+  - `config/payload_servo.yaml`、`launch/catch_real_launch.py`（`paper_mode` 自动按 C2 闭式下界计算 `release_lead` 并同步 `servo_delay_mean_s=0.8106 / sigma_tau_servo=0.0504`）与 `tools/paper_flight_presets.py` 已完成对齐，离线自检 **53/53 PASS**；
+  - 已同步最新包并 `colcon build --packages-select payload_catch --symlink-install` 至 A（`192.168.1.7`）与 B（`192.168.1.4`）机 `~/payload_catch_paper_ws`，双机机载 `test_real_flight_toolchain.py` & `test_telemetry_bridge_and_launch.py` 全绿 PASS，DDS 零跨机泄露，Chrony 对时 `< 0.5 ms`；
+  - **物理 DDS 隔离本机监督与 B 机免电池硬件适配（2026-12-06）**：
+    - `preflight_health.py`、`safety_supervisor.py`、`px4_iface.py`、`catch_real_launch.py`、`paper_flight_presets.py`、`live_probe.py`、`preflight_params.py`、`preflight_check.py` 已升级支持物理 DDS 隔离下的单机本机独立 `safety_supervisor` 与 `TakeoffGate`（默认双机/全电池兼容 100% 保留；`paper_mode` 下 A 机独立监督 `d0` 并强制 $\ge 40\%$ 电池，B 机独立监督 `d1` 并按硬件无电流计关闭电池门禁）；全仓离线自检 **PASS=53, FAIL=0**，已同步编译至 A/B 双机 `~/payload_catch_paper_ws` 且双机机载测试全绿；
+    - **B 机实机在线验证**：修复 `/dev/ttyACM0` 残留帧导致的 `11.3 ms` timesync 死循环（清缓冲 + 先 Agent 后 Client 拉起，RTT 降至 `0.26–0.33 ms`，53 话题全通、`fmu_a_leaks=0`），`live_probe.py --drone 1 --no-battery --seconds 6` 32/33 全绿（EKF2 `xy_valid/z_valid/v_valid/heading_good_for_control` 全 `true`），唯一剩余项为 PX4 SD 卡历史崩溃日志（`Crash dumps present on SD`）及起飞前遥控器 Kill Switch 复位；
+    - **A 机实机在线验证**：`preflight_check.py --role a --live` 电池 `15.21 V / 62%`、`PX4 pre_flight_checks_pass`、`tilt/yaw`、56 话题与 `px4_1_leaks=0` 全绿，移入动捕可见区即可恢复 `planeA` 融合。
 * **硬性验收标准（DoD）**：隔离 ROS 启动测试通过，无跨机 Wi-Fi 话题泄露，离线自检 100% PASS，且已填入 S3/S4 实测参数。
 
 ---

@@ -8,7 +8,7 @@
 
 ## 1. 当前总进度
 
-* **当前阶段**：**Phase 1 准备中（单机与双链路基建 + 机械爪/锥底软网台架标定）**
+* **当前阶段**：**Stage 5 实飞启动（Stage 1–4 含 S2–S5 地面基建、台架标定与双机部署体检已 100% 完成 $\to$ 立即开展 S6 单机 B 软网接载）**
 * **核心发表目标（务实期刊优先）**：先完成 **Phase 3 达标线**（$100\text{--}300\text{ g}$ 同外观圆柱实飞 + 现有 PX4 内环 + 锥底软网自定心 + 44 B 数传原生延迟 + C1–C5 全消融与 3 组外部基线），即可正式投稿 AST / CEP / JINT / Mechatronics / 国内顶刊（或 RA-L）；Phase 4（$500\text{ g}$ + 双向 DShot INDI）作为后续选做冲顶项，不阻塞主刊投稿。
 
 ---
@@ -41,12 +41,12 @@
 * [x] `docs/paper_draft/manuscript_cn.md` & `docs/paper_draft/manuscript_ieee.tex/pdf`（已完成审稿级理论与口径大修并重编 PDF）：已统一 360° 连续舵机（`timed` 模式）硬件口径，修复定理 1（保守包络、两类风险分离、入网口概率界定）、C2（`t_timeout` 补齐 $T_{\text{burst}}$ 与重发保原时间戳）、定理 2–4（$\tau_{\text{age}}^{\max}$ 状态年龄界、超龄悬停退避、前向不变性限定于速度层模型、截止时间一致的端到端下界）、表 III（清除 `Abs-Sigma` 假想 RMSE 并拆分放行/接获率）、图 5（截止时间前 $\ge 99.6\%$ 实测交付）、500 g 降级为模型压力工况、回填实测网口与 6000 帧数传数据，并修正文献 [6] 页码及补齐相关工作。
 * [x] `tools/bench_servo_latency.py` & `tools/bench_telemetry_radio.py` & `tools/fit_aero_table.py` & `tools/test_bench_calibration.py`（新增，S2 完成）：已就绪论文实验一地面台架自动化标定与 Fig. 3 矢量出图工具链，同时在 `coord_cert.AeroCalibrationTable` 补齐 JSON/YAML `from_file`/`save` 序列化接口；三脚本 `--mock` 预览产出归档于 `report/bench_mock/`，全仓离线自检 **51/51 PASS**。
 * [x] `tools/paper_flight_presets.py` & `tools/run_paper_flight.sh` & `tools/analyze_solo_flight.py` & `tools/analyze_dual_experiments.py` & `tools/make_real_paper_figures.py` & `tools/test_real_flight_toolchain.py`（新增，Stage 5/6 实飞工具链）：已封装 S6–S9 一键实验预设（含单机 B/A、6 组消融/外部基线、盲测/丢包与 `ABORT`、`--dry-run` 默认防误触）、S6/S7 单机日志解析、S8/S9 双机统计（Wilson 95% CI / Rice 95% 覆盖率）与 S10 Fig. 3–6 期刊矢量出图框架（`--mock` 预览归档 `report/real_mock/`）；全仓离线自检 **53/53 PASS**，并已同步部署至 A/B 双机 `~/payload_catch_paper_ws/src/payload_catch/tools/` 且双机本地实测通过。
-* [ ] `config/payload_servo.yaml` & `config/mocap_{a,b}.solo_flight.yaml`：待 180° 位置舵机机械爪与锥底软网实机装机后，回填实测舵机延迟 $\bar{\tau}_{\text{servo}}$、`sensor` 微动开关配置及网口杆臂 $\mathbf{r}_{\text{net}}$。
+* [x] `config/payload_servo.yaml` & `config/mocap_{a,b}.solo_flight.yaml` & `launch/catch_real_launch.py` & `tools/paper_flight_presets.py`：已回填实测 360° 舵机 `release_delay_s=0.8106 s`、`sigma_tau_servo=0.0504 s`、`max_output_s=1.35 s`、C2 闭式 `release_lead` 与网口杆臂 `[0,0,-0.27] m`，并已同步编译至 A/B 双机 `~/payload_catch_paper_ws`（机载自检全绿，`enabled: false` 门禁保留）。
 * [ ] *(Phase 4 可选)* `indi_attitude_ctrl`：双向 DShot + 1 kHz INDI 姿态内环（专攻 $500\text{ g}$ 极端偏心）。
 
 ---
 
 ## 4. 近期下一步（Next Actions）
 
-1. **硬件装机与地面台架标定（Phase 1，直接产出实飞 Fig. 3）**：沿用原有实机工程配置推进地面台架实测（舵机延迟 `bench_servo_latency.py` 与 USB-TTL 44 B 数传原生延迟 `bench_telemetry_radio.py`），核验双机 Wi-Fi 动捕隔离与 Chrony 对时。
-2. **单机到双机实飞刷数据（Phase 2–3）**：完成单机 B 接载与单机 A 辨识/脱离标定后，在 $100\text{--}300\text{ g}$ 同外观圆柱段跑齐全部实飞消融、外部基线与盲测，直接回填进 `docs/paper_draft/` 占位框即可投稿。
+1. **Stage 5 · S6（当前最高优先级，单机 B 软网接载闭环）**：在 B 机清理 PX4 SD 卡历史 crash dump 并复位 Kill Switch 使 `pre_flight_checks_pass=true` 后，执行 `s6_b_solo_catch` 采集 $97/191/282\text{ g}$ 软网接载与掉高 rosbag，并用 `tools/analyze_solo_flight.py` 验收 $z_{B,\min}\ge 0.80\text{ m}$。
+2. **Stage 5 · S7–S9（单机 A 辨识/尾流标定 $\to$ 双机主消融、外部基线与盲测）**：A 机移入动捕区恢复 `planeA` 融合后依次完成 S7、S8、S9 并由 `make_real_paper_figures.py` 自动出图回填投稿。

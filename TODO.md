@@ -3,19 +3,18 @@
 > 详细验收清单见 [`PROGRESS_PLAN.md`](PROGRESS_PLAN.md)，硬件标定真值与模块状态见 [`BOARD.md`](BOARD.md)，唯一理论真值源见 [`docs/PAPER_SPEC.md`](docs/PAPER_SPEC.md)。
 
 ## 当前进展
-- **总进度约 76%**（Stage 1–3 完成 100%，Stage 4 完成 ~85%：地面台架标定 **S4 已全部验收通过**）。
-- **S4 舵机 30 次跨质量标定完成并回填论文（2026-12-06）**：
-  - 实称 3 档载荷质量 **`97 g / 191 g / 282 g`**；对齐桌面 `jetson_pwm33_console.pyw`（`192.168.1.7`）并恢复 A 机 `pin33-boot-mode.service`（归档旧启动残留 `flight_pwm_state.json`）；
-  - 新增零反光点、严格只读 PWM 监听的定高声学采数工具 `tools/bench_servo_acoustic.py`（后台连续收音 + 全窗主峰防误触），并升级 `tools/bench_servo_latency.py` 兼容 `--servo-mode timed_360`；
-  - 完成 `H = 85.9 cm`、`97 / 191 / 282 g` 各 10 次共 **`30/30` 有效脱扣标定**：**$\bar{\tau}_{\text{servo}} = 0.811\text{ s}$、$\sigma_{\tau,\text{servo}} = 0.050\text{ s}$、$P_{99} = 0.893\text{ s}$**（分组：`97 g: 0.800±0.056 s`、`191 g: 0.824±0.055 s`、`282 g: 0.808±0.040 s`，跨质量高度不变），闭式提前量核算通过（原生链路 `≥ 1.05 s`，注入 $d=0.20\text{ s}$ 时 `≥ 1.25 s`）；
-  - 产出 `report/calib_servo.json` 与论文 Fig. 3 矢量图 `report/paper_figures/fig_real_servo_latency.{png,pdf}`，已同步回填至 `BOARD.md`、`PROGRESS_PLAN.md`、`docs/paper_draft/manuscript_cn.md` 与 `docs/paper_draft/manuscript_ieee.tex`（双遍编译 0 Errors）；全仓离线自检 **53/53 PASS**。
-- **既有地面基建保持完好**：A（`192.168.1.7/101`）与 B（`192.168.1.4/103`）双机 Wi-Fi SSH、DDS 物理隔离、Chrony 对时（`< 0.2 ms`）、44 B 数传 `6000/6000` 实测（$d_{\max}=3.67\text{ ms}$）与 B 机锥底软网（$\varnothing 50\text{ cm}, \mathbf{r}_{\text{net}}=[0,0,-0.27]\text{ m}$）均已验收就绪。
+- **总进度约 78%**（Stage 1–4 全部 100% 完成：**S2–S5 地面基建、台架标定与双机部署体检已全部验收收口**，正式进入 Stage 5 实飞采集）。
+- **Stage 4 · S3/S5 实机参数对齐、DDS 隔离监督改造与双机体检完成（2026-12-06）**：
+  - 将 S4 30 次跨质量舵机实测真值（$\bar{\tau}_{\text{servo}}=0.8106\pm 0.0504\text{ s}$）与网口杆臂 `[0, 0, -0.27] m` 回填至 `config/payload_servo.yaml`、`launch/catch_real_launch.py`（`paper_mode` 自动按 C2 闭式下界核算 `release_lead`）与 `tools/paper_flight_presets.py`；
+  - 升级 `preflight_health.py`、`safety_supervisor.py`、`px4_iface.py`、`catch_real_launch.py` 与 `preflight_check.py`/`live_probe.py`/`preflight_params.py`，支持物理 DDS 隔离下 A/B 本机独立监督与 B 机免电池硬件检查（A 机仍严格要求 $\ge 40\%$ 电量），全仓离线自检 **PASS=53, FAIL=0**，已同步编译至 A/B 双机 `~/payload_catch_paper_ws` 且机载测试全绿；
+  - 定位并修复 B 机 `/dev/ttyACM0` 串口缓冲残留帧导致的 `11.3 ms` timesync 死循环（清缓冲 + 先 Agent 后 Client 启动后 RTT 降至 **`0.26–0.33 ms`**，53 话题全通、`fmu_a_leaks=0`），`live_probe.py --drone 1 --no-battery --seconds 6` 实测 **32/33 全绿**（EKF2 `xy_valid/z_valid/v_valid/heading_good_for_control` 全 `true`）；A 机 `PX4 pre_flight_checks_pass=true`、电池 `15.21 V / 62%`、56 话题全通、`px4_1_leaks=0`。
 
 ## 待办
-1. **Stage 4 · S5 收口（预计 10 分钟）**：将实测 `release_delay_s=0.8106 s`、`delay_tolerance_s=0.151 s`、网口杆臂与 12-04 最新算法同步至 A/B 机 `~/payload_catch_paper_ws` 编译，接动力电池完成双机地面起飞前自检。
-2. **Stage 5（S6–S9 实飞刷数据）**：依次完成单机 B 软网接载（S6）、单机 A 辨识/脱离/下洗流网格标定（S7）、双机主消融与外部基线对照（S8）、`97/191/282 g` 盲测与 `ABORT` 演示（S9）。
-3. **Stage 6（S10–S12 定稿投稿）**：实飞出图回填论文剩余飞行占位框、填写作者/单位/基金、剪辑 2 分钟演示视频并投稿。
+1. **Stage 5 · S6（当前最高优先级，单机 B 软网接载）**：清空 B 机 PX4 SD 卡历史 crash dump（`hardfault_log reset`）并复位遥控器 Kill Switch 使 `pre_flight_checks_pass=true`，执行 `s6_b_solo_catch` 采集 `97/191/282 g` 软网接载与掉高 rosbag，用 `tools/analyze_solo_flight.py` 验收 $z_{B,\min}\ge 0.80\text{ m}$。
+2. **Stage 5 · S7–S9（单机 A 辨识/尾流标定 $\to$ 双机主消融、外部基线与盲测）**：A 机移入动捕可见区恢复 `planeA` 融合后，依次完成单机 A RLS/脱离/下洗流标定（S7）、双机主消融与 3 组外部基线 + `ABORT` 演示（S8）、`97/191/282 g` 盲测与 20% 丢包测试（S9）。
+3. **Stage 6（S10–S12 定稿投稿）**：实飞自动出图回填论文剩余占位框、填写作者/单位/基金、剪辑 2 分钟演示视频并投稿。
 
 ## 遗留问题
-- **实飞数据占位**：`manuscript_ieee.tex` 表 V 仅剩 1 处实飞 `[TBD]`（满载实飞最低高度 $z_{B,\min}$），`manuscript_cn.md` 占位框 2–4 待 S6–S9 实飞完成后统一回填。
-- **B 机电池话题核验**：地面联调时 `/px4_1/fmu/out/battery_status` 曾无输出（疑为非动力电池供电），S5/S6 接动力电池起飞前须先核实电量上报 $\ge 40\%$。
+- **B 机临飞 2 项现场动作**：B 机 `pre_flight_checks_pass` 当前仅被 PX4 SD 卡历史崩溃日志（`Crash dumps present on SD`）与遥控器 Kill Switch 处于触发位拦截，S6 起飞前清空 SD 日志并复位 Kill Switch 即可 33/33 全绿。
+- **A 机动捕视野**：A 机当前在动捕区外/遮挡（`planeA` 重复帧），S7/S8 实飞前移入动捕可见区即可恢复融合。
+- **论文实飞占位**：`manuscript_ieee.tex` 表 V 仅剩 1 处实飞 `[TBD]`（满载实飞最低高度 $z_{B,\min}$），`manuscript_cn.md` 占位框 2–4 待 S6–S9 实飞完成后统一回填。

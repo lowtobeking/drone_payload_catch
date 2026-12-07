@@ -30,6 +30,8 @@ def test_presets_and_roles() -> None:
     assert p_b["deployment_role"] == "b"
     assert p_b["net_lever_arm_ned"] == "[0.0, 0.0, -0.27]"
     assert p_b["a_dive"] == "1.6"
+    assert p_b["b_require_battery"] == "false"
+    assert p_b["a_require_battery"] == "true"
     assert p_b["telemetry_bridge_enable"] == "false"
 
     p_a = presets.resolve_preset_params("s8_full_delayed_200ms", "a", extra_drop_prob=0.15)
@@ -38,6 +40,8 @@ def test_presets_and_roles() -> None:
     assert p_a["telemetry_inject_delay_s"] == "0.20"
     assert p_a["telemetry_inject_drop_prob"] == "0.150"
     assert p_a["keepout_mode"] == "ellipsoid_cbf"
+    assert p_a["servo_delay_mean_s"] == "0.8106"
+    assert p_a["sigma_tau_servo"] == "0.0504"
 
     # Role guard must block running S6 solo-B preset on role A
     try:

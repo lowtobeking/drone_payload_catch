@@ -1,8 +1,8 @@
 payload_servo:
   ros__parameters:
     # Current 360-degree continuous servo, external 5V/shared ground, physical pin33.
-    # User remeasured DIRECT 1700us: Apply to detachment still approximately 1.5s.
-    # Operator direct observation; distribution/local write timestamps still need flight validation.
+    # Calibrated via S4 acoustic bench (H=85.9 cm, 97/191/282 g x 10 = 30/30 valid, report/calib_servo.json):
+    # mean=0.8106 s, std=0.0504 s, P99=0.8933 s (invariant across mass).
     enabled: false
     calibrated: false
     confirmation_mode: timed  # No latch sensor; completion is an action, not measured detachment.
@@ -10,9 +10,9 @@ payload_servo:
     neutral_us: 1500  # Approximate neutral, NOT a locked position; verify on actual hardware.
     open_us: 1700
     period_ns: 20000000  # 50Hz, same requested profile as bench GUI; waveform unmeasured.
-    release_delay_s: 1.5  # New user-confirmed DIRECT 1700us command-to-detachment observation.
-    delay_reference: operator_direct  # Confirmed approximate observation; not full flight calibration.
+    release_delay_s: 0.8106  # S4 30/30 acoustic bench mean (report/calib_servo.json).
+    delay_reference: operator_direct  # Direct 1700us command-to-detachment bench calibration.
     delay_tolerance_s: 0.02  # Write/scheduler bound; timed mode does not measure physical jitter.
     feedback_timeout_s: 0.15  # Used by sensor mode only; timed mode has no feedback sensor.
-    max_output_s: 2.0  # Independent bound even with healthy parent heartbeats.
+    max_output_s: 1.35  # Independent bound covering 0.8106 s mean + 3*sigma (0.151 s) + margin.
     attempt_record: /var/lib/payload_catch/pwm33_attempt.json

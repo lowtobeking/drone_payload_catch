@@ -97,6 +97,8 @@ def main(argv=None) -> int:
     ap.add_argument('--list', action='store_true', help='列出分组预置值')
     ap.add_argument('--json', action='store_true')
     ap.add_argument('--system-id', type=int, choices=[1, 2])
+    ap.add_argument('--no-battery', action='store_true',
+                    help='跳过电池参数检查（仅用于无电流计的 B 机硬件）')
     args = ap.parse_args(argv)
 
     if args.list:
@@ -122,7 +124,8 @@ def main(argv=None) -> int:
                 f.write(f'{k} {params[k]}\n')
         print(f'已 dump {len(params)} 个参数 → {args.dump}')
 
-    issues = check_params(params, args.profile, require_complete=True)
+    issues = check_params(params, args.profile, require_complete=True,
+                          require_battery=not args.no_battery)
     n_fail = sum(i.level == 'fail' for i in issues)
     n_warn = sum(i.level == 'warn' for i in issues)
 

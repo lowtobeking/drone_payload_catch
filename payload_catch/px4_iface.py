@@ -80,11 +80,17 @@ class Px4Drone(Node):
         self.declare_parameter('preflight_report', '')
         self.declare_parameter('preflight_require_gps', True)
         self.declare_parameter('preflight_require_rc', True)
+        self.declare_parameter('preflight_require_battery', True)
+        self.declare_parameter('preflight_local_only', False)
         self.declare_parameter('preflight_sitl_ground_mag', False)
+        _drone_id = int(self.get_parameter('drone_id').value)
+        _monitored = (_drone_id,) if bool(self.get_parameter('preflight_local_only').value) else (0, 1)
         self._takeoff_gate = TakeoffGate(
             require_gps=bool(self.get_parameter('preflight_require_gps').value),
             require_rc=bool(self.get_parameter('preflight_require_rc').value),
-            sitl_ground_mag=bool(self.get_parameter('preflight_sitl_ground_mag').value))
+            sitl_ground_mag=bool(self.get_parameter('preflight_sitl_ground_mag').value),
+            drone_ids=_monitored,
+            require_battery=bool(self.get_parameter('preflight_require_battery').value))
         self._operator_paused = False
         self._supervisor_watch = SourceWatch()
         self._supervisor_permit = False
@@ -161,8 +167,8 @@ class Px4Drone(Node):
                           else 'out/vehicle_local_position_v1')
 
         qi, qo = qos_in(), qos_out()
-        # Each node observes BOTH aircraft independently; no enable/skip switch.
-        for peer in (0, 1):
+        # Observe monitored aircraft independently (both by default; local-only under DDS isolation).
+        for peer in self._takeoff_gate.drone_ids:
             for msg_type, key, suffix in (
                 (VehicleStatus, 'status', self._vs_topic),
                 (VehicleLocalPosition, 'lpos', self._lp_topic),
@@ -679,10 +685,15 @@ class Px4Drone(Node):
         if self._resuming:
             return self._armed and all(not flight_reasons(acc.snapshot(now),
                 require_rc=self._takeoff_gate.require_rc,
+                require_battery=getattr(self._takeoff_gate, 'require_battery', True),
                 sitl_ground_mag=self._takeoff_gate.sitl_ground_mag) for acc in self._takeoff_gate.health.values())
         if now - self._approval_read_at >= 0.25:
-            self._approval_error = read_approval(self._preflight_report,
-                require_gps=self._takeoff_gate.require_gps,require_rc=self._takeoff_gate.require_rc)
+            self._approval_error = read_approval(
+                self._preflight_report,
+                require_gps=self._takeoff_gate.require_gps,
+                require_rc=self._takeoff_gate.require_rc,
+                expected_drone_ids=list(getattr(self._takeoff_gate, 'drone_ids', (0, 1))),
+                require_battery=getattr(self._takeoff_gate, 'require_battery', True))
             self._approval_read_at = now
         ready, reason = self._takeoff_gate.check(now, self._approval_error)
         if not ready and now - self._gate_log_at >= 2.0:

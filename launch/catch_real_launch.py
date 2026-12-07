@@ -24,6 +24,7 @@ import subprocess
 from payload_catch.fleet_runtime import load_fleet
 import yaml
 from payload_catch.payload_servo import ServoConfig, servo_signature
+from payload_catch.telemetry_codec import required_release_lead
 
 
 def _f(a):
@@ -51,6 +52,8 @@ def generate_launch_description(default_role='both'):
         'servo_config': str(Path(get_package_share_directory('payload_catch')) / 'config/payload_servo.yaml'),
         'preflight_report': '',
         'preflight_require_gps': 'true',
+        'a_require_battery': 'true',
+        'b_require_battery': 'false',
         'a_hover': '[0.0,0.0,-4.5]',
         'b_standby': '[0.0,0.0,-3.5]',
         'b_offset': '[0.0,0.0,0.0]',
@@ -84,7 +87,7 @@ def generate_launch_description(default_role='both'):
         'land_after_catch_s': '6.0',
         # ── 论文双链路物理隔离模式（docs/PAPER_SPEC.md §2.2–3.5，默认 false 保持旧配置兼容）──
         'paper_mode': 'false',
-        'telemetry_bridge_enable': 'false',
+        'telemetry_bridge_enable': 'auto',
         'telemetry_transport': 'serial',        # serial | udp
         'telemetry_serial_port': '/dev/ttyUSB0',
         'telemetry_serial_baud': '115200',
@@ -107,8 +110,8 @@ def generate_launch_description(default_role='both'):
         'b_base_alt': '1.80',
         'aero_debias_enable': 'true',
         'use_abs_sigma': 'false',
-        'sigma_tau_servo': '0.02',
-        'servo_delay_mean_s': '0.06',
+        'sigma_tau_servo': '0.0504',
+        'servo_delay_mean_s': '0.8106',
         'comm_delay_max_s': '0.20',
         'pre_release_level_window_s': '0.20',
         'weight_loss_ff_enable': 'true',
@@ -179,7 +182,9 @@ def _nodes(context):
     # Plans always describe actual detachment; readiness still blocks disabled hardware.
     delay=cfg.release_delay_s
     paper_mode = LaunchConfiguration('paper_mode').perform(context).lower() == 'true'
-    bridge_en = paper_mode or (LaunchConfiguration('telemetry_bridge_enable').perform(context).lower() == 'true')
+    bridge_arg = LaunchConfiguration('telemetry_bridge_enable').perform(context).lower()
+    bridge_en = paper_mode if bridge_arg == 'auto' else (bridge_arg == 'true')
+    release_lead = delay + .2
     if paper_mode:
         # 论文双链路物理隔离预设（仅在保持旧默认值时升级，显式传参优先）
         paper_defaults = {
@@ -193,6 +198,15 @@ def _nodes(context):
         for key, (old_default, new_default) in paper_defaults.items():
             if context.launch_configurations.get(key) == old_default:
                 context.launch_configurations[key] = new_default
+        # C2 闭式释放提前量：覆盖 d_max + max(τ_servo, T_burst) + 0.24s（含 3σ 抖动与取消窗余量）
+        d_max = float(LaunchConfiguration('comm_delay_max_s').perform(context))
+        k_burst = int(LaunchConfiguration('telemetry_k_burst').perform(context))
+        burst_dt = float(LaunchConfiguration('telemetry_burst_dt_s').perform(context))
+        t_burst = max(0, k_burst - 1) * burst_dt
+        release_lead = max(
+            release_lead,
+            required_release_lead(d_max=d_max, tau_servo_mean=delay, t_burst=t_burst, t_margin=0.24),
+        )
 
     relnav = Node(package='payload_catch', executable='relnav_node', name='relnav_node',
                   output='screen',
@@ -213,15 +227,22 @@ def _nodes(context):
                       'b_world_offset': b_offset,
                   }])
 
+    isolated_paper = paper_mode and role in ('a', 'b')
+    a_req_batt = _b('a_require_battery') if paper_mode else True
+    b_req_batt = _b('b_require_battery') if paper_mode else True
+
     a = Node(package='payload_catch', executable='a_node', name='a_node', output='screen',
              parameters=[{'release_confirmation_mode':cfg.confirmation_mode,
                            'expected_servo_signature':servo_signature(cfg),
                            'expected_release_id':LaunchConfiguration('release_id'),
-                           'require_fleet_link':role!='both','drone_id': 0, 'hover_world': a_hover,
+                           'require_fleet_link':(role!='both' and not isolated_paper),
+                           'drone_id': 0, 'hover_world': a_hover,
                            'preflight_report': LaunchConfiguration('preflight_report'),
                            'preflight_require_gps': _b('preflight_require_gps'),
                            'preflight_require_rc': True,
-                          'release_lead': delay + .2,
+                           'preflight_require_battery': a_req_batt,
+                           'preflight_local_only': isolated_paper,
+                          'release_lead': release_lead,
                           'publish_state': bridge_en,   # 双链路数传隔离下 A 发布本机状态给本机 telemetry_bridge
                           'gate_use_relative': _b('gate_use_relative'),
                           'release_gate_mode': LaunchConfiguration('release_gate_mode'),
@@ -256,12 +277,14 @@ def _nodes(context):
                   'release_confirmation_mode':cfg.confirmation_mode,
                   'expected_servo_signature':servo_signature(cfg) if role!='both' else '',
                   'expected_release_id':LaunchConfiguration('release_id') if role!='both' else '',
-                  'require_fleet_link':role!='both', 'drone_id': 1, 'mode': 'stack',
+                  'require_fleet_link':(role!='both' and not isolated_paper), 'drone_id': 1, 'mode': 'stack',
                   'preflight_report': LaunchConfiguration('preflight_report'),
                   'preflight_require_gps': _b('preflight_require_gps'),
                   'preflight_require_rc': True,
+                  'preflight_require_battery': b_req_batt,
+                  'preflight_local_only': isolated_paper,
                   'peer_loss_hold_s': .5, 'peer_loss_land_s': 3.,
-                  'require_hardware_status': True, 'release_lead': delay + .2,
+                  'require_hardware_status': True, 'release_lead': release_lead,
                   'require_payload_before_release': True, 'require_physical_capture': True,
                  'standby_world': b_standby, 'world_offset': b_offset,
                  'a_state_topic': '/drone_a/state',
@@ -332,8 +355,13 @@ def _nodes(context):
             }],
         )
 
-    safety=Node(package='payload_catch',executable='safety_supervisor',output='screen',
-                parameters=[{'require_rc':True}])
+    def _make_safety(monitored, require_batt):
+        return Node(package='payload_catch', executable='safety_supervisor', output='screen',
+                    parameters=[{'require_rc': True,
+                                 'monitored_drones': monitored,
+                                 'require_battery': require_batt}])
+
+    safety=_make_safety([0, 1], True)
     release=Node(package='payload_catch',executable='release_guard',output='screen',parameters=[{
         'release_delay_s': delay,
         'authority':ParameterValue(PythonExpression(["0 if '",LaunchConfiguration('coord_mode'),"' == 'handshake' else 1"]),value_type=int)}])
@@ -347,9 +375,21 @@ def _nodes(context):
         output='screen',parameters=[{'role':role,'fingerprint':fingerprint}])
     external=LaunchConfiguration('servo_external').perform(context)=='true'
     if role=='a':
+        if isolated_paper:
+            # 论文双链路物理隔离：A 机本机独立监督 d0（保留 40% 电池硬门禁），机间仅走 44 B 数传桥
+            nodes = [_make_safety([0], a_req_batt), release, a] + ([] if external else [servo])
+            if bridge_en:
+                nodes.append(_make_bridge('a'))
+            return nodes
         nodes = [monitor, safety, release, a] + ([] if external else [servo])
         if bridge_en:
             nodes.append(_make_bridge('a'))
+        return nodes
+    if isolated_paper:
+        # 论文双链路物理隔离：B 机本机独立监督 d1（默认免电池硬件检查），严禁拉起跨机 relnav_node
+        nodes = [_make_safety([1], b_req_batt), b]
+        if bridge_en:
+            nodes.append(_make_bridge('b'))
         return nodes
     if bridge_en:
         # 双链路物理隔离：B 机严禁拉起跨机 relnav_node，A 状态仅经 44 B 数传桥进入

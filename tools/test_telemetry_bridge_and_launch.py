@@ -116,7 +116,7 @@ def test_real_launch_paper_mode_isolation() -> None:
             exes = {_exe(n) for n in nodes}
             if role == 'a':
                 assert exes == {
-                    'fleet_link', 'safety_supervisor', 'release_guard',
+                    'safety_supervisor', 'release_guard',
                     'a_node', 'payload_servo', 'telemetry_bridge',
                 }, exes
                 a_node = next(n for n in nodes if _exe(n) == 'a_node')
@@ -125,10 +125,20 @@ def test_real_launch_paper_mode_isolation() -> None:
                 assert ap['release_gate_mode'] == 'certificate'
                 assert ap['adaptive_gap_enable'] is True
                 assert ap['aero_calib_file'] == '/tmp/calib_aero.json'
+                assert abs(ap['sigma_tau_servo'] - 0.0504) < 1e-9
+                assert abs(ap['servo_delay_mean_s'] - 0.8106) < 1e-9
+                assert ap['release_lead'] >= 1.25, ap['release_lead']
+                assert ap['preflight_local_only'] is True
+                assert ap['preflight_require_battery'] is True
+                assert ap['require_fleet_link'] is False
+                sup_a = next(n for n in nodes if _exe(n) == 'safety_supervisor')
+                sp_a = evaluate_parameters(ctx, sup_a._Node__parameters)[0]
+                assert list(sp_a['monitored_drones']) == [0]
+                assert sp_a['require_battery'] is True
             else:
-                # 双链路物理隔离：B 机严禁拉起跨机 relnav_node
+                # 双链路物理隔离：B 机本机独立监督 d1（免电池），严禁拉起跨机 relnav_node
                 assert 'relnav_node' not in exes
-                assert exes == {'fleet_link', 'telemetry_bridge', 'b_node'}, exes
+                assert exes == {'safety_supervisor', 'telemetry_bridge', 'b_node'}, exes
                 b_node = next(n for n in nodes if _exe(n) == 'b_node')
                 bp = evaluate_parameters(ctx, b_node._Node__parameters)[0]
                 assert bp['keepout_mode'] == 'ellipsoid_cbf'
@@ -136,6 +146,14 @@ def test_real_launch_paper_mode_isolation() -> None:
                 assert bp['room_fence_cbf'] is True
                 assert abs(bp['a_dive'] - 1.6) < 1e-9
                 assert bp['aero_calib_file'] == '/tmp/calib_aero.json'
+                assert bp['release_lead'] >= 1.25, bp['release_lead']
+                assert bp['preflight_local_only'] is True
+                assert bp['preflight_require_battery'] is False
+                assert bp['require_fleet_link'] is False
+                sup_b = next(n for n in nodes if _exe(n) == 'safety_supervisor')
+                sp_b = evaluate_parameters(ctx, sup_b._Node__parameters)[0]
+                assert list(sp_b['monitored_drones']) == [1]
+                assert sp_b['require_battery'] is False
 
             bridge = next(n for n in nodes if _exe(n) == 'telemetry_bridge')
             brp = evaluate_parameters(ctx, bridge._Node__parameters)[0]

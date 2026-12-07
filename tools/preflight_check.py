@@ -70,7 +70,7 @@ def check_environment(env, root, *, strict_sitl: bool = False,
     # ── 仓库文件 ──
     add('config/catch_scenarios.yaml', isfile(str(root / 'config' / 'catch_scenarios.yaml')),
         '单一真值源缺失')
-    add('models/ 目录', isdir(str(root / 'models')), 'Gazebo 模型缺失')
+    add('models/ 目录', isdir(str(root / 'models')), 'Gazebo 模型缺失', offline_level)
     add('launch/ 目录', isdir(str(root / 'launch')), 'launch 缺失')
 
     # ── Python 依赖 ──
@@ -143,37 +143,43 @@ def live_checks(runner=_run) -> list:
     return R
 
 
-def probe_live(runner=_run, gps=False, rc=False, sitl_ground_mag=False) -> list:
+def probe_live(runner=_run, gps=False, rc=False, sitl_ground_mag=False,
+               drone='both', require_battery=True) -> list:
     """优先用 `tools/live_probe.py`（持续订阅，覆盖 EKF/failsafe/磁/IMU/GPS）；
     不可用或结果不完整时明确失败，禁止回退快照放行。"""
     script = Path(__file__).resolve().parent / 'live_probe.py'
-    cmd = [sys.executable, str(script), '--json', '--seconds', '5' if sitl_ground_mag else '3']
+    cmd = [sys.executable, str(script), '--json', '--seconds', '5',
+           '--drone', str(drone)]
     if gps:
         cmd.append('--gps')
     if rc:cmd.append('--rc')
+    if not require_battery:
+        cmd.append('--no-battery')
     if sitl_ground_mag:
         cmd.append('--sitl-ground-mag')
     rc, out = runner(cmd, timeout=25)
+    expected_keys = {'0', '1'} if str(drone) == 'both' else {str(drone)}
     try:
         raw = json.loads(out)
     except (ValueError, TypeError):
-        return [Res('双机持续健康探测', 'fail', '探测失败；禁止回退快照放行')]
-    if not isinstance(raw, dict) or set(raw) != {'0', '1'}:
-        return [Res('双机持续健康探测', 'fail', '缺少 A/B 完整结果')]
+        return [Res('持续健康探测', 'fail', '探测失败；禁止回退快照放行')]
+    if not isinstance(raw, dict) or set(raw) != expected_keys:
+        return [Res('持续健康探测', 'fail', f'缺少预期机群结果 {sorted(expected_keys)}')]
     R = []
-    for drone, items in raw.items():
+    for drone_k, items in raw.items():
         if not isinstance(items, list) or not items or any(
                 not isinstance(it, dict) or it.get('status') not in ('ok', 'warn', 'fail')
                 or not isinstance(it.get('name'), str) for it in items):
-            return [Res('双机持续健康探测', 'fail', '健康结果格式无效')]
+            return [Res('持续健康探测', 'fail', '健康结果格式无效')]
         for it in items:
-            R.append(Res(f'd{drone}: {it["name"]}', it["status"], it.get('detail', '')))
+            R.append(Res(f'd{drone_k}: {it["name"]}', it["status"], it.get('detail', '')))
     if rc != 0 and not any(r.status == 'fail' for r in R):
-        R.append(Res('双机持续健康探测', 'fail', '探测进程异常退出'))
+        R.append(Res('持续健康探测', 'fail', '探测进程异常退出'))
     return R
 
 
-def probe_params(runner=_run, param_file=None, mavlink=None, profile='sitl', system_id=None):
+def probe_params(runner=_run, param_file=None, mavlink=None, profile='sitl',
+                 system_id=None, require_battery=True):
     """调 tools/preflight_params.py 合并飞控参数检查结果；无来源时返回 None。"""
     if not param_file and not mavlink:
         return None
@@ -185,6 +191,8 @@ def probe_params(runner=_run, param_file=None, mavlink=None, profile='sitl', sys
         cmd += ['--mavlink', mavlink]
     if system_id is not None:
         cmd += ['--system-id', str(system_id)]
+    if not require_battery:
+        cmd.append('--no-battery')
     rc, out = runner(cmd, timeout=90)
     try:
         raw = json.loads(out)
@@ -255,6 +263,10 @@ def main(argv=None) -> int:
     ap.add_argument('--live', action='store_true', help='额外探测运行中的 PX4 话题')
     ap.add_argument('--gps', action='store_true', help='--live 时加 GPS 严格门（室外）')
     ap.add_argument('--rc',action='store_true',help='require independent RC input before takeoff')
+    ap.add_argument('--role', choices=['both', 'a', 'b'], default='both',
+                    help='物理 DDS 隔离单机自检角色（默认 both；a=仅查 d0，b=仅查 d1）')
+    ap.add_argument('--no-battery', action='store_true',
+                    help='跳过电池健康/参数检查（仅允许 --role b）')
     ap.add_argument('--logs', nargs='?', const=os.path.expanduser('~/px4_logs'), default=None,
                     help='扫 PX4 日志门（默认 ~/px4_logs）：Ready 必须有、预检故障必须无')
     ap.add_argument('--params', action='store_true',
@@ -267,9 +279,15 @@ def main(argv=None) -> int:
     ap.add_argument('--param-profile', choices=['sitl', 'indoor', 'outdoor'], default=None)
     ap.add_argument('--json', action='store_true', help='输出 JSON')
     args = ap.parse_args(argv)
-    if args.write_approval and (not args.live or not args.param_mavlink_a
-                               or not args.param_mavlink_b):
-        ap.error('起飞授权必须包含 --live 和 --param-mavlink-a/--param-mavlink-b')
+    if args.no_battery and args.role != 'b':
+        ap.error('--no-battery 仅允许用于 --role b（A 机必须保留 40% 电池检查）')
+    expected_ids = [0, 1] if args.role == 'both' else ([0] if args.role == 'a' else [1])
+    req_batt = not args.no_battery
+    if args.write_approval:
+        need_a = 0 in expected_ids and not args.param_mavlink_a
+        need_b = 1 in expected_ids and not args.param_mavlink_b
+        if not args.live or need_a or need_b:
+            ap.error('起飞授权必须包含 --live 和对应机型的 --param-mavlink-a/--param-mavlink-b')
     if args.write_approval:
         Path(args.write_approval).unlink(missing_ok=True)
 
@@ -281,15 +299,17 @@ def main(argv=None) -> int:
         print(f'=== 起飞前自检（{mode}{extra}）===')
     results = check_environment(dict(os.environ), ROOT, strict_sitl=args.sitl)
     if args.live:
+        drone_arg = 'both' if args.role == 'both' else ('0' if args.role == 'a' else '1')
         live = probe_live(gps=args.gps, rc=args.rc,
-                          sitl_ground_mag=(args.param_profile == 'sitl'))
+                          sitl_ground_mag=(args.param_profile == 'sitl'),
+                          drone=drone_arg, require_battery=req_batt)
         results += live
     if args.logs is not None:
-        results += check_px4_logs(args.logs)
+        results += check_px4_logs(args.logs, drone_ids=tuple(expected_ids))
     if args.params:
         prof = args.param_profile or ('sitl' if args.sitl else 'indoor')
         pr = probe_params(param_file=args.param_file, mavlink=args.param_mavlink,
-                          profile=prof)
+                          profile=prof, require_battery=req_batt)
         if pr is None:
             results.append(Res('fcu 参数检查', 'fail',
                                '缺少参数来源或读取失败；禁止跳过'))
@@ -299,7 +319,8 @@ def main(argv=None) -> int:
     checked = []
     for i, conn in enumerate((args.param_mavlink_a, args.param_mavlink_b)):
         if conn:
-            pr = probe_params(mavlink=conn, profile=args.param_profile or 'outdoor', system_id=i + 1)
+            pr = probe_params(mavlink=conn, profile=args.param_profile or 'outdoor',
+                              system_id=i + 1, require_battery=(req_batt if i == 1 else True))
             if pr is None:
                 results.append(Res(f'd{i} 飞控参数', 'fail', '参数读取失败／飞控身份错误'))
             else:
@@ -307,8 +328,9 @@ def main(argv=None) -> int:
                 if not any(r.status == 'fail' for r in pr):
                     checked.append(i)
     if args.write_approval and not any(r.status == 'fail' for r in results):
-        report = dict(schema=1, passed=True, checked_at=time.time(), drone_ids=[0, 1],
-                      battery_min=BATTERY_MIN, gps=args.gps, rc=args.rc, params_checked=checked,
+        report = dict(schema=1, passed=True, checked_at=time.time(), drone_ids=expected_ids,
+                      battery_min=(BATTERY_MIN if req_batt else 0.0),
+                      gps=args.gps, rc=args.rc, params_checked=checked,
                       profile=args.param_profile or 'outdoor')
         target = Path(args.write_approval)
         tmp = target.with_suffix(target.suffix + '.tmp')

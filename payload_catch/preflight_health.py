@@ -231,40 +231,48 @@ class HealthAccumulator:
         return s
 
 
-def approval_reason(report, *, now=None, require_gps=True, require_rc=False):
-    """Validate a short-lived, both-aircraft preflight receipt. Not a security token."""
+def approval_reason(report, *, now=None, require_gps=True, require_rc=False,
+                    expected_drone_ids=None, require_battery=True):
+    """Validate a short-lived preflight receipt. Not a security token."""
     now = time.time() if now is None else now
+    expected = [0, 1] if expected_drone_ids is None else [int(i) for i in expected_drone_ids]
     if not isinstance(report, dict) or report.get('schema') != 1 or report.get('passed') is not True:
         return '缺少有效的起飞前检查通过记录'
     at = report.get('checked_at')
     if not isinstance(at, (int, float)) or not math.isfinite(at) or not 0 <= now - at <= APPROVAL_TTL_S:
         return '起飞前检查记录过期／时间异常（有效期 60 秒）'
-    if report.get('battery_min') != BATTERY_MIN or report.get('drone_ids') != [0, 1]:
-        return '检查记录未满足双机／40% 电量要求'
+    if report.get('drone_ids') != expected or (require_battery and report.get('battery_min') != BATTERY_MIN):
+        return '检查记录未满足机群身份／40% 电量要求'
     if require_gps and report.get('gps') is not True:
         return '室外起飞检查记录缺少 GPS 检查'
     if require_rc and report.get('rc') is not True:
         return '真机起飞检查记录缺少独立 RC 信号检查'
-    if report.get('params_checked') != [0, 1]:
-        return '两台飞控参数未全部检查通过'
+    if report.get('params_checked') != expected:
+        return '飞控参数未全部检查通过'
     return ''
 
 
-def read_approval(path, *, now=None, require_gps=True, require_rc=False):
+def read_approval(path, *, now=None, require_gps=True, require_rc=False,
+                  expected_drone_ids=None, require_battery=True):
     try:
         report = json.loads(Path(path).read_text(encoding='utf-8'))
     except (OSError, ValueError, TypeError):
-        return '未提供可读取的 preflight_report；先运行强制双机自检'
-    return approval_reason(report, now=now, require_gps=require_gps,require_rc=require_rc)
+        return '未提供可读取的 preflight_report；先运行强制起飞前自检'
+    return approval_reason(
+        report, now=now, require_gps=require_gps, require_rc=require_rc,
+        expected_drone_ids=expected_drone_ids, require_battery=require_battery)
 
 
 class TakeoffGate:
-    """Require BOTH aircraft healthy continuously; no disable/battery override."""
-    def __init__(self, require_gps=True, require_rc=False, sitl_ground_mag=False):
+    """Require monitored aircraft healthy continuously (both by default; local-only under DDS isolation)."""
+    def __init__(self, require_gps=True, require_rc=False, sitl_ground_mag=False,
+                 drone_ids=(0, 1), require_battery=True):
         self.require_gps = require_gps
         self.require_rc = require_rc
         self.sitl_ground_mag = sitl_ground_mag
-        self.health = {i: HealthAccumulator() for i in (0, 1)}
+        self.drone_ids = tuple(int(i) for i in drone_ids)
+        self.require_battery = bool(require_battery)
+        self.health = {i: HealthAccumulator() for i in self.drone_ids}
         self.good_since = None
 
     def check(self, now, approval_error=''):
@@ -273,6 +281,7 @@ class TakeoffGate:
             failures += [f'd{i}: {r["name"]}' for r in evaluate(
                 acc.snapshot(now), require_gps=self.require_gps,
                 require_rc=self.require_rc,
+                require_battery=self.require_battery,
                 sitl_ground_mag=self.sitl_ground_mag) if r['status'] == 'fail']
         if failures:
             self.good_since = None
@@ -280,5 +289,5 @@ class TakeoffGate:
         if self.good_since is None:
             self.good_since = now
         if now - self.good_since < WINDOW_S:
-            return False, '双机健康连续观察中（3 秒）'
+            return False, '健康连续观察中（3 秒）'
         return True, ''

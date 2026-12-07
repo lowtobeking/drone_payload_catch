@@ -270,7 +270,7 @@ class ServoTests(unittest.TestCase):
         raw=yaml.safe_load(path.read_text())['payload_servo']['ros__parameters']
         cfg=ServoConfig(**{k:v for k,v in raw.items() if k in ServoConfig.__dataclass_fields__})
         cfg.validate()
-        self.assertEqual((cfg.neutral_us,cfg.open_us,cfg.release_delay_s),(1500,1700,1.5))
+        self.assertEqual((cfg.neutral_us,cfg.open_us,cfg.release_delay_s),(1500,1700,0.8106))
         self.assertFalse(cfg.enabled or cfg.calibrated)
         self.assertEqual(cfg.delay_reference,'operator_direct')
         self.assertEqual(cfg.confirmation_mode,'timed')

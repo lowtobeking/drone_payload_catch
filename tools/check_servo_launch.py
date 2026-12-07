@@ -26,8 +26,8 @@ def params(node):
 
 nodes = module._nodes(context)
 assert len(nodes) == 6
-assert params(nodes[1])[0]['release_delay_s'] == 1.5
-assert params(nodes[4])[0]['release_lead'] == 1.7
+assert abs(params(nodes[1])[0]['release_delay_s'] - 0.8106) < 1e-9
+assert abs(params(nodes[4])[0]['release_lead'] - 1.0106) < 1e-9
 assert params(nodes[5])[0]['require_hardware_status'] is True
 assert params(nodes[4])[0]['release_confirmation_mode']=='timed'
 assert params(nodes[5])[0]['release_confirmation_mode']=='timed'
@@ -39,9 +39,9 @@ with tempfile.TemporaryDirectory() as directory:
     context.launch_configurations['servo_config'] = str(config_path)
     config_path.write_text(yaml.safe_dump(base))
     nodes = module._nodes(context)
-    assert params(nodes[1])[0]['release_delay_s'] == 1.5
-    assert abs(params(nodes[4])[0]['release_lead'] - 1.7) < 1e-9
-    assert abs(params(nodes[5])[0]['release_lead'] - 1.7) < 1e-9
+    assert abs(params(nodes[1])[0]['release_delay_s'] - 0.8106) < 1e-9
+    assert abs(params(nodes[4])[0]['release_lead'] - 1.0106) < 1e-9
+    assert abs(params(nodes[5])[0]['release_lead'] - 1.0106) < 1e-9
     # A new direct-output measurement must propagate to both aircraft and guard.
     changed=dict(config,release_delay_s=.63)
     config_path.write_text(yaml.safe_dump({'payload_servo': {'ros__parameters': changed}}))

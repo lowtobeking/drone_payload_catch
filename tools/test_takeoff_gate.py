@@ -174,6 +174,28 @@ class GateTests(unittest.TestCase):
             self.assertEqual([c.kwargs['system_id'] for c in probe.call_args_list],[1,2])
             self.assertEqual(approval_reason(result),'')
 
+    def test_isolated_b_no_battery_gate_and_receipt(self):
+        gate = TakeoffGate(require_gps=False, drone_ids=(1,), require_battery=False)
+        for now in range(1, 6):
+            for key in gate.health[1].samples:
+                if key == 'batt':
+                    continue
+                gate.health[1].record(key, packet(key, int(now * 1e6) + 1), now)
+            ready, _ = gate.check(now)
+            self.assertEqual(ready, now >= 5)
+        b_receipt = dict(schema=1, passed=True, checked_at=100, drone_ids=[1],
+                         battery_min=0.0, gps=False, rc=True, params_checked=[1])
+        self.assertEqual(
+            approval_reason(b_receipt, now=100, require_gps=False, require_rc=True,
+                            expected_drone_ids=[1], require_battery=False),
+            '')
+        # Drone A still strictly requires 40% battery even when isolated.
+        a_bad = dict(b_receipt, drone_ids=[0], params_checked=[0])
+        self.assertNotEqual(
+            approval_reason(a_bad, now=100, require_gps=False, require_rc=True,
+                            expected_drone_ids=[0], require_battery=True),
+            '')
+
 
 if __name__ == '__main__':
     unittest.main()
