@@ -11,7 +11,9 @@
 """
 import argparse
 import json
+import math
 import os
+import struct
 import sys
 import time
 
@@ -24,13 +26,41 @@ def read_file(path: str) -> dict:
         return parse_param_dump(f.read())
 
 
+def decode_param_value(value: float, param_type: int, bytewise: bool = True) -> float:
+    """Decode MAVLink PARAM_VALUE supporting PX4 bytewise integer union encoding."""
+    if param_type == 9 or param_type is None:
+        return float(value)
+    if param_type in (1, 2, 3, 4, 5, 6):
+        if bytewise:
+            fmt = {1: 'B', 2: 'b', 3: 'H', 4: 'h', 5: 'I', 6: 'i'}[param_type]
+            raw = struct.pack('<f', float(value))
+            return float(struct.unpack('<' + fmt, raw[:struct.calcsize(fmt)])[0])
+        if not math.isfinite(value):
+            return float('nan')
+        return float(int(round(value)))
+    return float(value)
+
+
+def _open_mavlink(conn: str):
+    """Open pymavlink connection; supports `serial:<dev>:<baud>` (e.g. serial:/dev/ttyUSB0:57600)."""
+    from pymavlink import mavutil
+    if conn.startswith('serial:'):
+        parts = conn.split(':')
+        dev = parts[1] if len(parts) >= 2 else ''
+        baud = int(parts[2]) if len(parts) >= 3 and parts[2] else 115200
+        return mavutil.mavlink_connection(dev, baud=baud), True
+    return mavutil.mavlink_connection(conn), False
+
+
 def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
                  system_id: int | None = None) -> dict:
     try:
         from pymavlink import mavutil
-    except ImportError as e:                                   # noqa: F841
+    except ImportError as e:                                   # noqa: E841
         raise RuntimeError('未安装 pymavlink（pip install pymavlink）') from e
-    m = mavutil.mavlink_connection(conn)
+    m, is_serial = _open_mavlink(conn)
+    if is_serial:
+        timeout = max(float(timeout), 60.0)
     try:
         import socket
         m.port.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4 * 1024 * 1024)
@@ -44,6 +74,10 @@ def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
                              mavutil.mavlink.MAV_AUTOPILOT_INVALID, 0, 0, 0, 0)
         hb = m.recv_match(type='HEARTBEAT', blocking=True, timeout=1.0)
         if hb is not None:
+            if (getattr(hb, 'type', None) == mavutil.mavlink.MAV_TYPE_GCS
+                    and getattr(hb, 'autopilot', None) == mavutil.mavlink.MAV_AUTOPILOT_INVALID):
+                hb = None
+                continue
             break
     if hb is None:
         m.close()
@@ -52,6 +86,19 @@ def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
     if system_id is not None and src_sys != system_id:
         m.close()
         raise RuntimeError(f'飞控身份错误：期望 {system_id}，收到 {src_sys}')
+    # PX4 (autopilot == 12) 默认使用 bytewise union 编码整数参数；主动查 AUTOPILOT_VERSION 确认
+    bytewise = (getattr(hb, 'autopilot', 12) == 12)
+    try:
+        m.mav.command_long_send(src_sys, src_comp, 512, 0, 148, 0, 0, 0, 0, 0, 0)
+        ver = m.recv_match(type='AUTOPILOT_VERSION', blocking=True, timeout=1.0)
+        if ver is not None:
+            caps = int(getattr(ver, 'capabilities', 0))
+            if caps & getattr(mavutil.mavlink, 'MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_BYTEWISE', 1):
+                bytewise = True
+            elif caps & getattr(mavutil.mavlink, 'MAV_PROTOCOL_CAPABILITY_PARAM_ENCODE_C_CAST', 2):
+                bytewise = False
+    except Exception:
+        pass
     m.mav.param_request_list_send(src_sys, src_comp)
     out: dict = {}
     indices = set()
@@ -69,7 +116,8 @@ def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
             expected = msg.param_count
             if 0 <= msg.param_index < expected:
                 indices.add(msg.param_index)
-                out[msg.param_id.strip('\x00')] = float(msg.param_value)
+                p_type = getattr(msg, 'param_type', 9)
+                out[msg.param_id.strip('\x00')] = decode_param_value(msg.param_value, p_type, bytewise=bytewise)
             last = time.time()
             if expected > 0 and len(indices) == expected:
                 break

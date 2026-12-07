@@ -115,6 +115,9 @@
 
 #### [ ] S6：单机 B 软网接载闭环验证（高架固定机械爪投放 $100/200/300\text{ g}$）
 * **目标**：在不承担双机碰撞风险的前提下，先验证 B 机温和下潜（$a_{\text{dive}}=1.6\text{ m/s}^2$）、锥底软网自定心与触网 $+\hat{m}_p g$ 推力前馈掉高控制。
+* **2026-12-07 临飞准备进展（已就绪，待实飞采数）**：
+  - B 机已远程清理 SD 卡 `fault_2000_01_01_02_28_49.log` 并重启恢复全部服务，`live_probe.py --drone 1 --no-battery` **33/33 全绿**（QGC **Ready to Fly**）；
+  - 已新增 `payload_catch/s6_solo_b_node.py`、`launch/s6_solo_b_launch.py`、`tools/extract_s6_bag_to_csv.py`、`tools/test_s6_solo_b.py`（默认自主悬停 `1.20 m`，完整保留 `TakeoffGate` + `safety_supervisor` + 人工接管不抢回），修复 `tools/preflight_params.py` 串口波特率与 PX4 整数参数 `bytewise union` 解码，离线自检 **PASS=54, FAIL=0**，已同步编译至 B 机并通过 **21/21 项 PX4 室内参数体检**；待现场 `planeB` 反光球无遮挡清场后即可首飞采数。
 * **AI 职责**：提供单机 B 接载日志解析脚本，输出各质量触网掉高、最低高度 $z_{B,\min}$ 与姿态恢复时间，并根据实飞表现微调导纳刚度/阻尼与前馈增益。
 * **硬性验收标准（DoD）**：$100/200/300\text{ g}$ 均稳定接住不弹飞、无擦地（$z_{B,\min} \ge 0.80\text{ m}$）、姿态恢复迅速且留存 rosbag。
 

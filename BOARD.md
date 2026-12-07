@@ -42,11 +42,12 @@
 * [x] `tools/bench_servo_latency.py` & `tools/bench_telemetry_radio.py` & `tools/fit_aero_table.py` & `tools/test_bench_calibration.py`（新增，S2 完成）：已就绪论文实验一地面台架自动化标定与 Fig. 3 矢量出图工具链，同时在 `coord_cert.AeroCalibrationTable` 补齐 JSON/YAML `from_file`/`save` 序列化接口；三脚本 `--mock` 预览产出归档于 `report/bench_mock/`，全仓离线自检 **51/51 PASS**。
 * [x] `tools/paper_flight_presets.py` & `tools/run_paper_flight.sh` & `tools/analyze_solo_flight.py` & `tools/analyze_dual_experiments.py` & `tools/make_real_paper_figures.py` & `tools/test_real_flight_toolchain.py`（新增，Stage 5/6 实飞工具链）：已封装 S6–S9 一键实验预设（含单机 B/A、6 组消融/外部基线、盲测/丢包与 `ABORT`、`--dry-run` 默认防误触）、S6/S7 单机日志解析、S8/S9 双机统计（Wilson 95% CI / Rice 95% 覆盖率）与 S10 Fig. 3–6 期刊矢量出图框架（`--mock` 预览归档 `report/real_mock/`）；全仓离线自检 **53/53 PASS**，并已同步部署至 A/B 双机 `~/payload_catch_paper_ws/src/payload_catch/tools/` 且双机本地实测通过。
 * [x] `config/payload_servo.yaml` & `config/mocap_{a,b}.solo_flight.yaml` & `launch/catch_real_launch.py` & `tools/paper_flight_presets.py`：已回填实测 360° 舵机 `release_delay_s=0.8106 s`、`sigma_tau_servo=0.0504 s`、`max_output_s=1.35 s`、C2 闭式 `release_lead` 与网口杆臂 `[0,0,-0.27] m`，并已同步编译至 A/B 双机 `~/payload_catch_paper_ws`（机载自检全绿，`enabled: false` 门禁保留）。
+* [x] `payload_catch/s6_solo_b_node.py` & `launch/s6_solo_b_launch.py` & `tools/extract_s6_bag_to_csv.py` & `tools/test_s6_solo_b.py` & `tools/preflight_params.py`（2026-12-07 S6 临飞就绪）：新增单机 B 自主原地起飞悬停接载节点（默认 `1.20 m`，支持 `noff` 基线与 `proposed` IMU 触网检测 + C4 软接导纳/前馈 + `/s6/dive` + `/s6/land`，完整走 `TakeoffGate` + `safety_supervisor` + 人工接管不抢回）与 rosbag 自动切片工具；修复 `preflight_params.py` 串口波特率（`serial:/dev/ttyUSB0:57600`）与 PX4 实机整数参数 `bytewise union` 解码；全仓离线自检 **54/54 PASS**，已带 `px4_msgs` 底包链编译至 B 机，B 机清除 SD 卡 `fault_2000_01_01_02_28_49.log` 并重启后 **33/33 `live_probe` 全绿 + 21/21 PX4 室内参数体检 PASS**。
 * [ ] *(Phase 4 可选)* `indi_attitude_ctrl`：双向 DShot + 1 kHz INDI 姿态内环（专攻 $500\text{ g}$ 极端偏心）。
 
 ---
 
 ## 4. 近期下一步（Next Actions）
 
-1. **Stage 5 · S6（当前最高优先级，单机 B 软网接载闭环）**：在 B 机清理 PX4 SD 卡历史 crash dump 并复位 Kill Switch 使 `pre_flight_checks_pass=true` 后，执行 `s6_b_solo_catch` 采集 $97/191/282\text{ g}$ 软网接载与掉高 rosbag，并用 `tools/analyze_solo_flight.py` 验收 $z_{B,\min}\ge 0.80\text{ m}$。
-2. **Stage 5 · S7–S9（单机 A 辨识/尾流标定 $\to$ 双机主消融、外部基线与盲测）**：A 机移入动捕区恢复 `planeA` 融合后依次完成 S7、S8、S9 并由 `make_real_paper_figures.py` 自动出图回填投稿。
+1. **Stage 5 · S6（当前最高优先级，单机 B 软网接载闭环）**：确认 B 机 `planeB` 反光球无遮挡并清场后，签发 `/tmp/b_preflight_s6.json`、开启 `ros2 bag record`，运行 `s6_solo_b_launch.py`（`target_alt_m:=1.20`）完成 `mode=noff` 与 `mode=proposed` 下 `97/191/282 g` 接载，用 `extract_s6_bag_to_csv.py` + `analyze_solo_flight.py` 验收 $z_{B,\min}\ge 0.80\text{ m}$。
+2. **Stage 5 · S7–S9（单机 A 辨识/尾流标定 $\to$ 双机主消融、外部基线与盲测）**：将 `preflight_params.py` 同步至 A 机并移入动捕区恢复 `planeA` 融合后，依次完成 S7、S8、S9 并由 `make_real_paper_figures.py` 自动出图回填投稿。

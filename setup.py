@@ -34,6 +34,7 @@ setup(
             'a_solo_validation = payload_catch.solo_validation_node:main',
             'a_action_solo = payload_catch.a_action_node:main',
             'b_action_solo = payload_catch.b_action_node:main',
+            's6_solo_b = payload_catch.s6_solo_b_node:main',
             'fleet_link = payload_catch.fleet_link:main',
             'telemetry_bridge = payload_catch.telemetry_bridge_node:main',
             'a_node       = payload_catch.a_node:main',

@@ -1,11 +1,14 @@
 """A-only flight bridge contract tests; no ROS or aircraft access."""
 from pathlib import Path
+import sys
 from types import SimpleNamespace
 import unittest
 
-from payload_catch.mocap_odometry import GroundGate, OdometryBuilder, live_issues, load_config
-
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from payload_catch.mocap_odometry import GroundGate, OdometryBuilder, live_issues, load_config
 
 
 class FlightBridgeTests(unittest.TestCase):
