@@ -77,6 +77,7 @@ docs/paper_draft/tstex_modules/
 # 临时文件与原始大采样 CSV（保留 calib_*.json 汇总结果）
 *_临时.md
 /report/*_raw.csv
+/report/*_backup.csv
 
 # Historical Wi-Fi helpers with site credentials remain local.
 /report/mocap_connection_20261019/attempt_wifi.py

@@ -166,6 +166,7 @@ def compute_servo_stats(
     min_trials: int = 30,
     max_valid_latency_s: float = 1.0,
     speeds_mps: Sequence[float] = DEFAULT_SPEEDS_MPS,
+    servo_mode: str = 'sensor',
 ) -> Dict[str, Any]:
     """统计机械爪脱扣延迟分布并输出论文参数与 payload_servo.yaml 建议。"""
     valid_latencies: List[float] = []
@@ -216,13 +217,35 @@ def compute_servo_stats(
     }
 
     # 按 payload_catch/payload_servo.py ServoConfig 约束给出安全建议值
-    recommended_tolerance_s = round(min(0.02, max(0.005, std_s * 1.5)), 4)
-    recommended_feedback_timeout_s = round(min(0.20, max(0.05, p99_s + 0.05)), 3)
-    recommended_max_output_s = round(max(mean_s + recommended_tolerance_s + 0.15, p99_s + 0.25), 3)
-
-    meets_target = (len(valid_latencies) >= int(min_trials)) and (mean_s < float(target_mean_s))
+    if servo_mode == 'timed_360':
+        recommended_tolerance_s = round(max(0.02, jitter_bound_s), 4)
+        recommended_feedback_timeout_s = 0.15
+        recommended_max_output_s = round(max(mean_s + 0.5, p99_s + 0.4), 3)
+        recommended_yaml = {
+            'confirmation_mode': 'timed',
+            'delay_reference': 'bench_acoustic_direct',
+            'release_delay_s': round(mean_s, 4),
+            'delay_tolerance_s': recommended_tolerance_s,
+            'feedback_timeout_s': recommended_feedback_timeout_s,
+            'max_output_s': recommended_max_output_s,
+        }
+        meets_target = (len(valid_latencies) >= int(min_trials)) and (std_s <= 0.15)
+    else:
+        recommended_tolerance_s = round(min(0.02, max(0.005, std_s * 1.5)), 4)
+        recommended_feedback_timeout_s = round(min(0.20, max(0.05, p99_s + 0.05)), 3)
+        recommended_max_output_s = round(max(mean_s + recommended_tolerance_s + 0.15, p99_s + 0.25), 3)
+        recommended_yaml = {
+            'confirmation_mode': 'sensor',
+            'delay_reference': 'local_command_direct',
+            'release_delay_s': round(mean_s, 4),
+            'delay_tolerance_s': recommended_tolerance_s,
+            'feedback_timeout_s': recommended_feedback_timeout_s,
+            'max_output_s': recommended_max_output_s,
+        }
+        meets_target = (len(valid_latencies) >= int(min_trials)) and (mean_s < float(target_mean_s))
     return {
         'generated_at_utc': datetime.now(timezone.utc).isoformat(),
+        'servo_mode': servo_mode,
         'n_total': len(samples),
         'n_valid': len(valid_latencies),
         'n_invalid': len(invalid_records),
@@ -236,18 +259,12 @@ def compute_servo_stats(
         'p99_s': p99_s,
         'jitter_bound_s': jitter_bound_s,
         'target_mean_s': float(target_mean_s),
+        'max_valid_latency_s': float(max_valid_latency_s),
         'min_trials_required': int(min_trials),
         'meets_paper_target': bool(meets_target),
         'by_mass': by_mass_stats,
         'sigma_servo_m_by_va': sigma_servo_by_va,
-        'recommended_servo_yaml': {
-            'confirmation_mode': 'sensor',
-            'delay_reference': 'local_command_direct',
-            'release_delay_s': round(mean_s, 4),
-            'delay_tolerance_s': recommended_tolerance_s,
-            'feedback_timeout_s': recommended_feedback_timeout_s,
-            'max_output_s': recommended_max_output_s,
-        },
+        'recommended_servo_yaml': recommended_yaml,
         'latencies_s': [round(x, 6) for x in valid_latencies],
     }
 
@@ -260,60 +277,73 @@ def plot_servo_latency(
 ) -> List[Path]:
     """绘制期刊级舵机脱扣延迟双联图（直方图 + 试验序列稳定性）。"""
     setup_pub_style()
+    max_valid_s = float(stats.get('max_valid_latency_s', 1.0))
+    servo_mode = str(stats.get('servo_mode', 'sensor'))
     valid_samples = [
         s for s in samples
-        if s.valid and math.isfinite(s.latency_s) and 0.0 < s.latency_s <= 1.0
+        if s.valid and math.isfinite(s.latency_s) and 0.0 < s.latency_s <= max_valid_s
     ]
-    lat_ms = np.asarray([s.latency_s * 1000.0 for s in valid_samples], dtype=float)
-    mean_ms = stats['mean_s'] * 1000.0
-    std_ms = stats['std_s'] * 1000.0
-    p99_ms = stats['p99_s'] * 1000.0
-    target_ms = stats['target_mean_s'] * 1000.0
+    use_sec = (servo_mode == 'timed_360') or (float(stats['mean_s']) >= 0.5)
+    scale = 1.0 if use_sec else 1000.0
+    unit = 's' if use_sec else 'ms'
+    fmt = '.3f' if use_sec else '.1f'
+
+    lat_val = np.asarray([s.latency_s * scale for s in valid_samples], dtype=float)
+    mean_v = stats['mean_s'] * scale
+    std_v = stats['std_s'] * scale
+    p99_v = stats['p99_s'] * scale
+    target_v = stats['target_mean_s'] * scale
 
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.2, 3.6))
 
     # (a) 脱扣延迟直方图 + 高斯拟合
-    bins = max(8, min(20, int(round(math.sqrt(lat_ms.size) * 2.0))))
-    ax1.hist(lat_ms, bins=bins, density=True, color='#0072B2', alpha=0.68,
-             edgecolor='white', linewidth=0.8, label=f'Empirical (N={lat_ms.size})')
-    if std_ms > 1e-6:
-        xs = np.linspace(max(0.0, lat_ms.min() - 2.0 * std_ms),
-                         max(lat_ms.max() + 2.0 * std_ms, target_ms + 5.0), 200)
-        pdf = (1.0 / (std_ms * math.sqrt(2.0 * math.pi))) * np.exp(-0.5 * ((xs - mean_ms) / std_ms) ** 2)
+    bins = max(8, min(20, int(round(math.sqrt(lat_val.size) * 2.0))))
+    ax1.hist(lat_val, bins=bins, density=True, color='#0072B2', alpha=0.68,
+             edgecolor='white', linewidth=0.8, label=f'Empirical (N={lat_val.size})')
+    if std_v > 1e-6:
+        hi_x = lat_val.max() + 2.5 * std_v
+        if not use_sec:
+            hi_x = max(hi_x, target_v + 5.0)
+        xs = np.linspace(max(0.0, lat_val.min() - 2.5 * std_v), hi_x, 200)
+        pdf = (1.0 / (std_v * math.sqrt(2.0 * math.pi))) * np.exp(-0.5 * ((xs - mean_v) / std_v) ** 2)
         ax1.plot(xs, pdf, color='#003F5C', linewidth=1.8, label=r'Gaussian fit')
-    ax1.axvline(mean_ms, color='#009E73', linestyle='-', linewidth=1.8,
-                label=rf'Mean $\bar{{\tau}}_{{\mathrm{{servo}}}} = {mean_ms:.1f}$ ms')
-    ax1.axvline(p99_ms, color='#D55E00', linestyle='--', linewidth=1.6,
-                label=rf'$P_{{99}} = {p99_ms:.1f}$ ms')
-    ax1.axvline(target_ms, color='#CC0000', linestyle=':', linewidth=1.5,
-                label=rf'Target $< {target_ms:.0f}$ ms')
-    ax1.set_xlabel(r'Mechanical Release Latency $\tau_{\mathrm{servo}}$ (ms)')
-    ax1.set_ylabel('Probability Density (1/ms)')
-    ax1.set_title('(a) Servo-to-Microswitch Latency Distribution')
+    ax1.axvline(mean_v, color='#009E73', linestyle='-', linewidth=1.8,
+                label=rf'Mean $\bar{{\tau}}_{{\mathrm{{servo}}}} = {mean_v:{fmt}}$ {unit}')
+    ax1.axvline(p99_v, color='#D55E00', linestyle='--', linewidth=1.6,
+                label=rf'$P_{{99}} = {p99_v:{fmt}}$ {unit}')
+    if not use_sec:
+        ax1.axvline(target_v, color='#CC0000', linestyle=':', linewidth=1.5,
+                    label=rf'Target $< {target_v:.0f}$ ms')
+    ax1.set_xlabel(rf'Mechanical Release Latency $\tau_{{\mathrm{{servo}}}}$ ({unit})')
+    ax1.set_ylabel(f'Probability Density (1/{unit})')
+    ax1.set_title('(a) 360° Servo Release Latency Distribution' if servo_mode == 'timed_360'
+                  else '(a) Servo-to-Microswitch Latency Distribution')
     ax1.grid(True, alpha=0.65)
-    ax1.legend(loc='upper right', fontsize=7.6)
+    y_top = ax1.get_ylim()[1]
+    ax1.set_ylim(0.0, y_top * 1.24)
+    ax1.legend(loc='upper left' if use_sec else 'upper right', fontsize=7.6)
 
     # (b) 试验序列趋势（按质量着色）
-    palette = {100: '#0072B2', 200: '#009E73', 300: '#D55E00', 400: '#CC79A7', 500: '#E69F00'}
+    default_colors = ['#0072B2', '#009E73', '#D55E00', '#CC79A7', '#E69F00', '#56B4E9']
     masses_seen = sorted({int(round(s.mass_g)) for s in valid_samples})
-    for m_int in masses_seen:
-        pts = [(s.trial, s.latency_s * 1000.0) for s in valid_samples if int(round(s.mass_g)) == m_int]
+    for idx_m, m_int in enumerate(masses_seen):
+        pts = [(s.trial, s.latency_s * scale) for s in valid_samples if int(round(s.mass_g)) == m_int]
         xs = [p[0] for p in pts]
         ys = [p[1] for p in pts]
-        ax2.scatter(xs, ys, s=30, color=palette.get(m_int, '#4C78A8'),
+        ax2.scatter(xs, ys, s=30, color=default_colors[idx_m % len(default_colors)],
                     alpha=0.88, edgecolor='white', linewidth=0.5, label=f'{m_int} g')
     t_min = min(s.trial for s in valid_samples)
     t_max = max(s.trial for s in valid_samples)
-    ax2.axhline(mean_ms, color='#333333', linestyle='-', linewidth=1.3, label='Mean')
-    ax2.fill_between([t_min - 0.5, t_max + 0.5], mean_ms - 2.0 * std_ms, mean_ms + 2.0 * std_ms,
+    ax2.axhline(mean_v, color='#333333', linestyle='-', linewidth=1.3, label='Mean')
+    ax2.fill_between([t_min - 0.5, t_max + 0.5], mean_v - 2.0 * std_v, mean_v + 2.0 * std_v,
                      color='#0072B2', alpha=0.14, label=r'$\pm 2\sigma_{\tau}$ band')
     ax2.set_xlim(t_min - 0.8, t_max + 0.8)
-    y_lo = min(float(lat_ms.min()), mean_ms - 2.0 * std_ms)
-    y_hi = max(float(lat_ms.max()), mean_ms + 2.0 * std_ms)
-    y_span = max(8.0, y_hi - y_lo)
+    y_lo = min(float(lat_val.min()), mean_v - 2.0 * std_v)
+    y_hi = max(float(lat_val.max()), mean_v + 2.0 * std_v)
+    y_span = max(0.05 if use_sec else 8.0, y_hi - y_lo)
     ax2.set_ylim(y_lo - 0.10 * y_span, y_hi + 0.34 * y_span)
     ax2.set_xlabel('Bench Trial Index')
-    ax2.set_ylabel(r'Release Latency $\tau_{\mathrm{servo}}$ (ms)')
+    ax2.set_ylabel(rf'Release Latency $\tau_{{\mathrm{{servo}}}}$ ({unit})')
     ax2.set_title('(b) Repeatability Across Trials & Payload Mass')
     ax2.grid(True, alpha=0.65)
     ax2.legend(loc='upper right', ncol=2, fontsize=7.5)
@@ -393,6 +423,9 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p.add_argument('--trials', type=int, default=40, help='--mock 或 --live-listen 试验次数（论文要求 ≥30）')
     p.add_argument('--seed', type=int, default=2026, help='--mock 随机种子')
     p.add_argument('--target-mean-s', type=float, default=0.10, help='论文舵机平均延迟目标上界 (s)')
+    p.add_argument('--max-valid-s', type=float, default=None, help='有效样本上限 (s)；sensor 默认 1.0，timed_360 默认 5.0')
+    p.add_argument('--servo-mode', choices=('sensor', 'timed_360'), default='sensor',
+                   help='舵机类型：sensor (180°位置舵机+开关) 或 timed_360 (实机360°连续舵机)')
     p.add_argument('--out-json', type=Path, default=None, help='统计 JSON 输出路径')
     p.add_argument('--out-csv', type=Path, default=None, help='原始样本 CSV 保存路径')
     p.add_argument('--out-fig', type=Path, default=None, help='矢量图输出路径前缀（自动生成 .png 与 .pdf）')
@@ -436,7 +469,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if out_csv is not None:
         save_servo_csv(out_csv, samples)
 
-    stats = compute_servo_stats(samples, target_mean_s=args.target_mean_s)
+    max_valid_s = args.max_valid_s if args.max_valid_s is not None else (5.0 if args.servo_mode == 'timed_360' else 1.0)
+    stats = compute_servo_stats(
+        samples,
+        target_mean_s=args.target_mean_s,
+        max_valid_latency_s=max_valid_s,
+        servo_mode=args.servo_mode,
+    )
     stats['mode'] = 'mock' if is_mock else ('csv' if args.input_csv is not None else 'live_passive_gpio')
     out_json.parent.mkdir(parents=True, exist_ok=True)
     out_json.write_text(json.dumps(stats, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')

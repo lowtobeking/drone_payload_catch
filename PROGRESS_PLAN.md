@@ -27,7 +27,7 @@
 | **Stage 1** | 论文定稿、仓库清理与唯一基准配置 | **100%** | ✅ 已完成 | `docs/PAPER_SPEC.md`、`AGENTS.md`、`BOARD.md`、仓库清理 |
 | **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、52/52 自检通过 |
 | **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成（含 2026-12-04 审稿级大修） | 5 组 300 dpi 矢量图、`paper_sim_tables.md`、5 组同工况 Gazebo 配对物理闭环（`report/gz_paired/` + `fig_gz_matrix_comparison`）、统一 360° 舵机口径与定理 1–4 严谨化修订版 `manuscript_cn.md` / `manuscript_ieee.pdf`（0 Errors）、离线自检 **53/53 PASS** |
-| **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **25%** | 🟡 **进行中（S2 已完成）** | **已完成 S2**：`bench_servo_latency.py`、`bench_telemetry_radio.py`、`fit_aero_table.py` 及单测；**待实操**：硬件改机与台架实测（S3–S5） |
+| **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **80%** | 🟡 **收尾中（S2/S4 已完成）** | **已完成 S2/S4**：数传 `6000/6000`（$d_{\max}=3.67\text{ ms}$）+ 舵机 `30/30`（$\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$）+ 软网 10/10 验收 + 载荷 `97/191/282 g` 实称；**仅剩 S5 收口**：将实测参数与 12-04 最新代码同步至 A/B 机并做起飞前体检 |
 | **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **0%** | ⏳ 待开始 | 单机 B 软网接载、单机 A 辨识脱离与尾流标定、双机主消融与外部基线、$100/200/300\text{ g}$ 盲测与 `ABORT` 演示（S6–S9） |
 | **Stage 6** | **实飞数据自动出图、回填初稿与正式投稿** | **0%** | ⏳ 待开始 | 实飞日志解析脚本、Fig. 3–6 实飞图、填完 `manuscript` 占位框、2 分钟演示视频与定稿投稿（S10–S12） |
 | **Stage 7** | *(选做冲顶)* $400\text{--}500\text{ g}$ 重载与固件级 INDI（Phase 4） | **0%** | ⚪ 选做不阻塞 | 完成 Stage 6 主刊投稿后再视时间决定是否推进 |
@@ -82,12 +82,12 @@
 * **AI 职责**：根据用户提供的实测尺寸、重量与杆臂，更新 `config/mocap_b.solo_flight.yaml`、`config/payload_servo.yaml`（切换为 `sensor` 模式模板，标定未验收前保持安全门禁）与 `BOARD.md`。
 * **硬性验收标准（DoD）**：手抛高处入网 10/10 不弹飞且能滚回网心；满载压底桨叶净空 $\ge 5\text{ cm}$；配置文件更新并通过 `test_config.py` / `test_mocap_odometry.py`。
 
-#### [ ] S4：双链路物理隔离与地面台架标定数据采集（产出论文实验一真值）
-* **已完成预备（双机并发隔离、Chrony 与串口基建全部打通）**：
-  - **双机 Wi-Fi 动捕私有隔离 + 并发**：A 机（`192.168.1.7/101`，序列号 `1612425621719`，`planeA`）与 B 机（`192.168.1.4/103`，序列号 `1612425620180`，`planeB`）并发稳定转发至各自飞控；已在两机 Wi-Fi/Mesh 网卡用 `iptables` 屏蔽 UDP `7400:7600`，实测零跨机 ROS2 DDS 话题泄露；
-  - **双机 Chrony 对时**：B 机作局域网主时钟（`192.168.1.103`），A 机锁定 B 机实测 `System time = 0.088 ms`、`RMS offset = 0.322 ms`（$< 1\text{ ms}$）；
-  - **44 B 点对点数传 5 分钟真实标定已完成（`report/calib_radio.json`）**：通过双机 USB Mesh 电台（`192.168.1.101:15002 → 192.168.1.103:15001`，路由实测严格走 `enx*` 网卡不经 Wi-Fi）完成 `300 s @ 20 Hz = 6000 帧` 实测，收包 **`6000/6000`（丢包 `0.00%`，`bad_crc=0`）**，单向延迟 `mean = 0.85 ms`、`median = 0.49 ms`、`P95 = 2.35 ms`、**`P99 (d_max) = 3.67 ms`**、`max = 10.24 ms`，已产出 `report/calib_radio.json`、`report/calib_radio_raw.csv` 与 300 dpi 矢量图 `report/paper_figures/fig_real_radio_latency.{png,pdf}`；
-  - **S4 仅剩最后 1 项**：待 A 机装好 180° 位置舵机机械爪与微动开关后，运行 `bench_servo_latency.py` 采 $\ge 30$ 次脱扣延迟落盘 `report/calib_servo.json` 即可正式勾选完成 S4。
+#### [x] S4：双链路物理隔离与地面台架标定数据采集（已完成验收，产出论文实验一全部真值）
+* **已完成验收（双机并发隔离、Chrony 对时、数传与舵机标定全部落盘）**：
+  - **双机 Wi-Fi 动捕私有隔离 + 并发**：A 机（`192.168.1.7/101`，序列号 `1612425621719`，`planeA`）与 B 机（`192.168.1.4/103`，序列号 `1612425620180`，`planeB`）并发稳定转发至各自飞控；两机持久化 `payload-catch-dds-isolate.service` 屏蔽 UDP `7400:7600`，零跨机 DDS 泄露；
+  - **双机 Chrony 对时**：A 机锁定 B 机 `192.168.1.103`，`System time < 0.2 ms`、`RMS offset < 0.35 ms`（$< 1\text{ ms}$）；
+  - **44 B 点对点数传 5 分钟真实标定（`report/calib_radio.json`）**：USB Mesh 电台 `300 s @ 20 Hz = 6000 帧` 实测，收包 **`6000/6000`（丢包 `0.00%`，`bad_crc=0`）**，`mean = 0.85 ms`、**`P99 (d_max) = 3.67 ms`**，已产出 `report/paper_figures/fig_real_radio_latency.{png,pdf}`；
+  - **360° 舵机机械爪 30 次跨质量真实脱扣标定（`report/calib_servo.json`）**：定高声学零反光点实测（`H = 85.9 cm`，`97 / 191 / 282 g` 各 10 次，`30/30` 有效，SNR `5.0x–24.8x`）：**$\bar{\tau}_{\text{servo}} = 0.811\text{ s}$、$\sigma_{\tau,\text{servo}} = 0.050\text{ s}$、$P_{99} = 0.893\text{ s}$**（分组：`97 g: 0.800±0.056 s`、`191 g: 0.824±0.055 s`、`282 g: 0.808±0.040 s`），跨质量高度一致，闭式提前量核算通过（原生链路 `release_lead ≥ 1.05 s`，注入 $d=0.20\text{ s}$ 时 `≥ 1.25 s`），已产出 `report/calib_servo_raw.csv`、`report/calib_servo.json` 与 300 dpi 矢量图 `report/paper_figures/fig_real_servo_latency.{png,pdf}`。
 * **用户实操项**（经用户现场授权运行）：
   1. 地面双机通电核验 Wi-Fi 动捕单播私有隔离（A 仅收 `planeA`、B 仅收 `planeB`）、`chronyc tracking` 偏移 $< 1\text{ ms}$；
   2. 运行 `tools/bench_servo_latency.py` 采 $\ge 30$ 次机械爪真实脱扣延迟；
