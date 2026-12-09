@@ -1,6 +1,6 @@
 # B 机网络分配与 SSH 连接指南
 
-> 更新：2026-12-01。依据当前实机 B 机的网络、身份、服务与 Wi-Fi SSH 实测记录更新。
+> 更新：2026-12-09。依据当前实机 B 机的网络、身份、服务与 Wi-Fi SSH 实测记录更新。
 > Wi-Fi 地址为 DHCP 分配结果，不是永久固定地址；下次使用若地址变化请先按 MAC 确认当前地址。
 
 ## 1. 设备身份
@@ -20,7 +20,7 @@
 | 设备/接口 | 地址 | 获取方式/用途 |
 | --- | --- | --- |
 | 电脑 Wi-Fi | `192.168.1.2/22` | DHCP；SSID `Aero-LAB_5G` |
-| B 机 Wi-Fi：`wlP1p1s0` | `192.168.1.3/22` | DHCP；SSID `Aero-LAB_5G`，日常 SSH |
+| B 机 Wi-Fi：`wlP1p1s0` | `192.168.1.5/22` | DHCP；SSID `Aero-LAB_5G`，日常 SSH（原 `.3`/`.4`，2026-12-09 实测为 `192.168.1.5`） |
 | 电脑有线网卡 | `192.168.1.123/24` | 既有静态设置 |
 | B 机自带网口：`eno1`（`fc-link`） | `10.41.10.100/24`、`10.41.10.254/24` | 固定；平时连接飞控（当前未接网线 `DOWN`） |
 | B 机 USB 网卡：`enx00e04c6807a3`（`lq-mesh`） | `192.168.1.103/24` | 固定；连接 Mesh 数传电台（当前亦可经 WLAN 绑定源地址 SSH 连通） |
@@ -32,10 +32,10 @@
 
 1. B 机上电，等待 Jetson 启动完成并自动连入 `Aero-LAB_5G`。
 2. 电脑连接 `Aero-LAB_5G`（当前电脑 WLAN IP 为 `192.168.1.2/22`）。
-3. 确认 B 机当前 Wi-Fi IP 仍为 `192.168.1.3` 后，在电脑 PowerShell 中执行（建议加 `-b 192.168.1.2` 显式绑定 WLAN 源地址，避免本机代理 TUN 如 `Meta` 或有线口 `/24` 路由抢占）：
+3. 确认 B 机当前 Wi-Fi IP 为 `192.168.1.5` 后，在电脑 PowerShell 中执行（必要时加 `-b <电脑WLAN_IP>` 显式绑定源地址，避免本机代理或有线口路由抢占）：
 
 ```powershell
-ssh -b 192.168.1.2 -i C:\Users\caoli\.ssh\id_ed25519 nvidia@192.168.1.3
+ssh -i C:\Users\caoli\.ssh\id_ed25519 nvidia@192.168.1.5
 ```
 
 实测通过固定地址 `192.168.1.103` 也可直接连接：
@@ -53,9 +53,9 @@ ssh -b 192.168.1.2 -i C:\Users\caoli\.ssh\id_ed25519 nvidia@192.168.1.103
 - 服务：`/etc/systemd/system/payload-catch-wifi-peer.service`（`active`）。
 - 程序：`/opt/payload_catch/wifi_ssh/wifi_peer_route.py`。
 - 识别对象：本电脑 Wi-Fi MAC **`98:5f:41:64:80:ed`**。
-- 工作方式：轮询 `wlP1p1s0` 邻接表，识别该 MAC 的当前 IPv4 地址，并维护一条经 `wlP1p1s0` 回程的 `/32` 路由；实测 `ip route get 192.168.1.2` 返回 `192.168.1.2 dev wlP1p1s0 src 192.168.1.3`。
+- 工作方式：轮询 `wlP1p1s0` 邻接表，识别该 MAC 的当前 IPv4 地址，并维护一条经 `wlP1p1s0` 回程的 `/32` 路由；B 机自动动态绑定当前 `wlP1p1s0` 地址（当前为 `192.168.1.5`）。
 
-> **注意**：`192.168.1.3` 为 DHCP 地址，B 机重启后可能会变化；若更换电脑、更换网卡或启用随机 MAC，需同步更新服务中的目标 MAC。
+> **注意**：`192.168.1.5` 为 DHCP 地址，B 机重启后可能会变化；若更换电脑、更换网卡或启用随机 MAC，需同步更新服务中的目标 MAC。
 
 ## 4. 地址变化时如何找 B
 
@@ -112,11 +112,13 @@ systemctl status payload-catch-wifi-peer.service payload-catch-mocap-b.service p
 ip route get 192.168.1.2
 ```
 
-当前 B 机实测状态（2026-12-01）：
-- `ROS_DOMAIN_ID=42`，`~/payload_catch_deploy` 已部署。
+当前 B 机实测状态（2026-12-09）：
+- 统一 `ROS_DOMAIN_ID=0`（`rmw_fastrtps_cpp`），最新代码已部署编译至 `~/payload_catch_paper_ws`（与 `~/payload_catch_deploy` 并存）。
+- `payload-catch-dds-isolate.service`：`active`（屏蔽 `wlP1p1s0`/`enx+` UDP `7400:7600`，零跨机 DDS 泄露）。
 - `payload-catch-wifi-peer.service`：`active`。
-- `payload-catch-mocap-b.service`：`active`（运行 `run_b_mocap_flight.sh` + `mocap_b.solo_flight.yaml`，动捕刚体 `planeB`，话题 `/payload/mocap/b/raw_sample`）。
-- `payload-catch-mav-relay.service`：`active`（运行 `/opt/payload_catch/b_runtime/serial_mavlink_relay.py`），`MicroXRCEAgent udp4 -p 8888` 同步运行。
+- `payload-catch-mocap-b.service`：`active`（动态读取 `wlP1p1s0` IP 运行 `run_b_mocap_flight.sh` + `mocap_b.solo_flight.yaml`，动捕刚体 `planeB`，话题 `/payload/mocap/b/raw_sample`）。
+- `payload-catch-mav-relay.service`：`active`（`/dev/ttyUSB0` 转发至 `udpout:127.0.0.1:14550`）。
+- `microxrce-agent.service`：`active`（`MicroXRCEAgent serial --dev /dev/ttyACM0 -b 921600`，发布 `/px4_1/fmu/out/*`）。
 
 ## 7. 历史硬件记录备查（2026-11-20）
 

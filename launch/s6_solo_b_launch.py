@@ -26,22 +26,22 @@ def generate_launch_description():
     defaults = {
         'preflight_report': '',
         'mode': 'noff',                 # 'noff' | 'proposed'
-        'target_alt_m': '1.20',
+        'target_alt_m': '0.40',
         'm0_kg': '2.0',
         'm_hat_prior': '0.20',
-        'max_climb_speed': '0.45',
+        'max_climb_speed': '0.35',
         'max_xy_speed': '0.60',
         'max_flight_s': '180.0',
-        'contact_imu_thresh': '3.5',
+        'contact_imu_thresh': '8.0',
         'contact_vz_thresh': '0.22',
         'a_dive': '1.6',
         'dive_duration_s': '0.45',
-        'dive_min_alt_m': '0.90',
+        'dive_min_alt_m': '0.30',
         'safety_geofence_xy': '3.5',
         'safety_geofence_alt': '2.5',
         'safety_alt_min': '-0.5',
         'safety_tilt_max_deg': '35.0',
-        'auto_arm': 'true',
+        'auto_arm': 'false',
     }
     decls = [DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()]
 

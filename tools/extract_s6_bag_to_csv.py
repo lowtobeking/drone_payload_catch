@@ -191,7 +191,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ap.add_argument('--bag', required=True, help='Path to rosbag2 directory or .db3 file')
     ap.add_argument('--masses', default='97,191,282', help='Comma-separated payload masses in grams for each detected catch')
     ap.add_argument('--ff', type=int, choices=(0, 1), default=0, help='1 if proposed admittance+FF was enabled, 0 for No-FF')
-    ap.add_argument('--imu-thresh', type=float, default=3.5, help='IMU |az + g| impact threshold (m/s²)')
+    ap.add_argument('--imu-thresh', type=float, default=8.0, help='IMU |az + g| impact threshold (m/s²)')
     ap.add_argument('--vz-thresh', type=float, default=0.25, help='Downward vz impact threshold (m/s)')
     ap.add_argument('--min-alt', type=float, default=0.65, help='Ignore impacts below this altitude (m)')
     ap.add_argument('--min-gap', type=float, default=4.0, help='Minimum separation between impacts (s)')

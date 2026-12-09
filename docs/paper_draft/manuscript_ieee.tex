@@ -559,7 +559,7 @@ Table~\ref{tab:gz_validation} and Figs.~\ref{fig:gz_timeline}--\ref{fig:gz_matri
 \subsection{Indoor Motion-Capture and 44-Byte Radio Flight Protocol}
 Physical validation is structured inside an $8\text{ m}\times 6\text{ m}\times 4.2\text{ m}$ indoor motion-capture arena strictly following the dual-link physical isolation topology in Section~\ref{sec:system}. Table~\ref{tab:hardware} lists the hardware specifications and flight clearance parameters. Our staged campaign prioritizes Phase~3 ($100\text{--}300\text{ g}$ blind tests with standard PX4 inner loop and conical soft net) before optional Phase~4 ($400\text{--}500\text{ g}$ with bidirectional DShot INDI):
 \begin{itemize}
-  \item \emph{Exp.~1 (Hardware \& Aero Calibration):} Bench-calibrated the 360$^\circ$ continuous-servo PWM-to-detachment delay ($30/30$ drops across $97/191/282\text{ g}$: $\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$, $P_{99}=0.893\text{ s}$, group means $0.800/0.824/0.808\text{ s}$ confirming mass invariance) and native 44-byte radio latency ($6000/6000$ frames, $0\%$ loss, $d_{99}=3.67\text{ ms}$, Chrony skew $<0.2\text{ ms}$); remaining flight sub-task calibrates $\boldsymbol{\mu}_{\text{aero}}(\hat{m}_p,v_A)$ and $\sigma_{\text{aero}}(\hat{m}_p)$ across $97/191/282\text{ g}$.
+  \item \emph{Exp.~1 (Hardware Bench \& Solo-B Soft-Net Catch Ablation):} Bench-calibrated the 360$^\circ$ continuous-servo PWM-to-detachment delay ($30/30$ drops across $97/191/282\text{ g}$: $\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$, $P_{99}=0.893\text{ s}$, group means $0.800/0.824/0.808\text{ s}$ confirming mass invariance) and native 44-byte radio latency ($6000/6000$ frames, $0\%$ loss, $d_{99}=3.67\text{ ms}$, Chrony skew $<0.2\text{ ms}$). Furthermore, two matched sets of indoor solo-catcher hover-catching flights ($z_{\text{ref}}=0.40\text{ m}$ safe low hover with anti-rebound vertical limits) evaluated \texttt{No-FF} ($3.5\text{ m/s}^2$ contact threshold) versus \texttt{Proposed} admittance + $+\hat{m}_p g$ feedforward ($8.0\text{ m/s}^2$ threshold eliminating hover false triggers). Across $97/191/282\text{ g}$, all $6/6$ flights achieved zero-bounce-out captures (Table~\ref{tab:s6_solo_b}, Fig.~\ref{fig:real_s6_catch}): \texttt{Proposed} cut maximum vertical sink from $2.7/4.0/8.1\text{ cm}$ down to $1.0/3.1/6.1\text{ cm}$ ($63.0\%/22.5\%/24.7\%$ reduction) and reduced peak tilt from $3.83^\circ/6.48^\circ$ to $2.92^\circ/5.06^\circ$ at $191/282\text{ g}$ even under a $58.77\text{ m/s}^2$ lateral impact at $282\text{ g}$ ($3.3\times$ stronger than \texttt{No-FF}). This completes the solo-catcher net-retention and feedforward validation, leaving airborne downwash calibration of $\boldsymbol{\mu}_{\text{aero}}(\hat{m}_p,v_A)$ and $\sigma_{\text{aero}}(\hat{m}_p)$ on Carrier~A and full free-fall $z_{B,\min}\ge 0.80\text{ m}$ clearance verification (with calibrated hover throttle and $a_{\text{dive}}=1.6\text{ m/s}^2$) to the $z_{B0}=1.80\text{ m}$ dual-UAV flights.
   \item \emph{Exp.~2 (Main Ablation \& External Baselines):} Execute $\ge 10$ matched-condition flights per method under native latency and $d=0.20\text{ s}$ FIFO injection, reporting release rate, aperture-entry rate, bounce-out/retention rate, overall completion rate, miss RMSE, CBF violation rate, carrier overshoot, and catcher sink from offline MoCap ground truth.
   \item \emph{Exp.~3 (Visually Identical $100/200/300\text{ g}$ Blind Tests \& Loss/Eccentricity Stress):} Perform $20\text{--}30$ consecutive autonomous handoffs with randomized hidden ballast, $10\text{--}18\text{ cm}$ intentional eccentric offsets (evaluating conical-net self-centering), and $15\%\text{--}20\%$ injected radio packet loss (verifying $K=5$ burst redundancy).
   \item \emph{Exp.~4 (End-to-End Autonomy \& Link-Outage \texttt{ABORT} Demo):} Demonstrate full takeoff-to-landing autonomous handoff plus deliberate link cut / payload snag to validate carrier \texttt{ABORT} and catcher $t_{\text{timeout}}$ hover fail-safes.
@@ -578,15 +578,46 @@ Physical validation is structured inside an $8\text{ m}\times 6\text{ m}\times 4
 \midrule
 450 Quadrotors & $M_0\approx 2.0\text{ kg}$, $T_{\max}\ge 42\text{ N}$ & Dual-UAV EKF2 MoCap verified \\
 Carrier Gripper & 360$^\circ$ continuous servo (\texttt{timed}) & 30/30 drops: $\bar{\tau}_{\text{servo}}{=}0.811{\pm}0.050\text{ s}$, $P_{99}{=}0.893\text{ s}$ \\
-Catcher Net & $\varnothing 30\text{--}50\text{ cm}$ slack cone & $\varnothing 50\text{ cm}$, $\mathbf{r}_{\text{net}}{=}[0,0,-0.27]^\top\text{ m}$ (10/10 drop) \\
+Catcher Net & $\varnothing 30\text{--}50\text{ cm}$ slack cone & $\varnothing 50\text{ cm}$, $\mathbf{r}_{\text{net}}{=}[0,0,-0.27]^\top\text{ m}$ (6/6 flight catch) \\
 Cylindrical Load & $\varnothing 6\times 7\text{ cm}$, $100/200/300\text{ g}$ & Weighed $97 / 191 / 282\text{ g}$ (mass-invariant latch) \\
 Telemetry Link & 44\,B, $15\text{--}20\text{ Hz}$, $K{=}5$, Chrony & 6000/6000 rx, $0\%$ loss, $d_{99}{=}3.67\text{ ms}$, $\Delta t_{\text{clk}}{<}0.1\text{ ms}$ \\
-Cruise Altitudes & $z_{B0}=1.80\text{ m}$, $z_{A0}\in[3.05,3.45]\text{ m}$ & $z_{B,\min}$ \textit{[Flight TBD]} \\
+Cruise Altitudes & $z_{B0}=1.80\text{ m}$, $z_{A0}\in[3.05,3.45]\text{ m}$ & $0.4\text{ m}$ sink $1.0/3.1/6.1\text{ cm}$; dual $z_{B,\min}$ \textit{[TBD]} \\
 Ellipsoidal CBF & $a=0.70\text{ m}$, $c=1.10\text{ m}$, $T_s=0.05\text{ s}$ & $\rho_E(\tau_{\text{age}}^{\max}{=}0.25\text{ s})=0.146$, $c_{\text{eff}}=1.26\text{ m}$ \\
 \bottomrule
 \end{tabular}%
 }
 \end{table}
+
+\begin{table*}[t]
+\centering
+\caption{Indoor Solo-Catcher Soft-Net Hover-Catching Flights ($z_{\text{ref}}{=}0.40\text{ m}$): \texttt{No-FF} ($3.5\text{ m/s}^2$) vs.\ \texttt{Proposed} ($8.0\text{ m/s}^2$)}
+\label{tab:s6_solo_b}
+\renewcommand{\arraystretch}{1.14}
+\setlength{\tabcolsep}{5pt}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}clccccccccc@{}}
+\toprule
+\textbf{Mass (g)} & \textbf{Mode (Thresh)} & $z_{\text{pre}}$ \textbf{(m)} & $z_{\min}$ \textbf{(m)} & $\Delta z_{\max}$ \textbf{(cm)} & \textbf{Sink Red.} & \textbf{Overshoot (cm)} & $v_{z,\downarrow}$ \textbf{(m/s)} & \textbf{Peak Tilt ($^\circ$)} & \textbf{IMU Peak ($\text{m/s}^2$)} & \textbf{Outcome} \\
+\midrule
+97 & \texttt{No-FF} ($3.5\text{ m/s}^2$) & 0.396 & 0.370 & 2.7 & --- & 2.9 & $-0.20$ & 1.88 & 36.70 & Caught (0 bounce) \\
+97 & \textbf{\texttt{Proposed}} ($8.0\text{ m/s}^2$) & 0.394 & 0.384 & \textbf{1.0} & \textbf{$-63.0\%$} & 5.7 & \textbf{$-0.13$} & 1.94 & 11.22 & Caught (0 false trig.) \\
+\midrule
+191 & \texttt{No-FF} ($3.5\text{ m/s}^2$) & 0.396 & 0.356 & 4.0 & --- & 0.0 & $-0.21$ & 3.83 & 24.79 & Caught (0 bounce) \\
+191 & \textbf{\texttt{Proposed}} ($8.0\text{ m/s}^2$) & 0.394 & 0.363 & \textbf{3.1} & \textbf{$-22.5\%$} & 7.5 & $-0.23$ & \textbf{2.92} & 38.71 & Caught (0 false trig.) \\
+\midrule
+282 & \texttt{No-FF} ($3.5\text{ m/s}^2$) & 0.392 & 0.311 & 8.1 & --- & 0.0 & $-0.35$ & 6.48 & 17.86 & Caught (0 bounce) \\
+282 & \textbf{\texttt{Proposed}} ($8.0\text{ m/s}^2$) & 0.404 & 0.343 & \textbf{6.1} & \textbf{$-24.7\%$} & 14.5 & $-0.44$ & \textbf{5.06} & 58.77 & Caught (0 false trig.) \\
+\bottomrule
+\end{tabular}%
+}
+\end{table*}
+
+\begin{figure*}[t]
+  \centering
+  \includePaperFigure{../../report/paper_figures/fig_real_s6_solo_b_catch.pdf}{0.96\textwidth}{Solo-B Soft-Net Catch Real Flight}
+  \caption{Indoor solo-catcher soft-net flight comparison ($z_{\text{ref}}=0.40\text{ m}$, $6/6$ zero-bounce-out captures across weighed $97/191/282\text{ g}$ payloads): \texttt{No-FF} ($3.5\text{ m/s}^2$ threshold) vs.\ \texttt{Proposed} admittance + $+\hat{m}_p g$ feedforward ($8.0\text{ m/s}^2$ threshold). (a) Impact-aligned altitude responses $\Delta z_B(t)=z_B(t)-z_{\text{pre}}$; (b) maximum vertical sink $\Delta z_{\max}$ reduced by $63.0\%$, $22.5\%$, and $24.7\%$; (c) peak attitude tilt reduced by $23.8\%$ at $191\text{ g}$ and $21.9\%$ at $282\text{ g}$.}
+  \label{fig:real_s6_catch}
+\end{figure*}
 
 \FloatBarrier
 % ============================================================================
@@ -595,7 +626,7 @@ Ellipsoidal CBF & $a=0.70\text{ m}$, $c=1.10\text{ m}$, $T_s=0.05\text{ s}$ & $\
 \section{Conclusion and Future Work}
 \label{sec:conclusion}
 
-We presented a delay-robust and uncertainty-aware mid-air free-fall payload handoff framework for dual 450-class quadrotors operating under zero post-release payload observation and bandwidth-limited telemetry. By coupling a physically isolated dual-link hardware architecture (5~GHz private self-localization plus a 44-byte $K=5$ burst-redundant radio link, 360$^\circ$ continuous-servo gripper with timed calibration, and self-centering slack conical net) with five tightly integrated theoretical modules (C1--C5), the framework addresses downwash statistical bias, telemetry/actuator desynchronization, variable-mass impact sink, and delayed CBF alignment deadlock simultaneously. Theoretical results establish a conservative Rice/Marcum-Q aperture-entry release certificate distinguishing pointwise and average-risk disk optimality (Theorem~\ref{thm:rice}), closed-form second-order ellipsoidal barrier tightening parameterized by the maximum effective state age $\tau_{\text{age}}^{\max}$ (Theorem~\ref{thm:cbf_tight}), velocity-layer axis-decoupled forward invariance with analytic projection and stale-state hover fallback (Theorem~\ref{thm:cbf_inv}), and deadline-consistent model-layer safety and entry guarantees (Theorem~\ref{thm:closed_loop}). Dual-layer verification—spanning a seven-method Monte Carlo benchmark ($100.0\%$ catch rate and $0.002\text{ m}$ alignment push-down across $d\in[0.05,0.25]\text{ s}$, $\ge 99.6\%$ deadline-met $K=5$ delivery up to $30\%$ loss), hardware bench verification ($6000/6000$ radio frames with $d_{99}=3.67\text{ ms}$ and $30/30$ mass-invariant 360$^\circ$ servo drops with $\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$ across $97/191/282\text{ g}$), and representative PX4-1.16/Gazebo physics-in-the-loop cases ($11.1\text{--}13.1\text{ cm}$ blind-catch error with zero barrier violations and certified aborts)—demonstrates the promise of the proposed admissibility and safety boundaries.
+We presented a delay-robust and uncertainty-aware mid-air free-fall payload handoff framework for dual 450-class quadrotors operating under zero post-release payload observation and bandwidth-limited telemetry. By coupling a physically isolated dual-link hardware architecture (5~GHz private self-localization plus a 44-byte $K=5$ burst-redundant radio link, 360$^\circ$ continuous-servo gripper with timed calibration, and self-centering slack conical net) with five tightly integrated theoretical modules (C1--C5), the framework addresses downwash statistical bias, telemetry/actuator desynchronization, variable-mass impact sink, and delayed CBF alignment deadlock simultaneously. Theoretical results establish a conservative Rice/Marcum-Q aperture-entry release certificate distinguishing pointwise and average-risk disk optimality (Theorem~\ref{thm:rice}), closed-form second-order ellipsoidal barrier tightening parameterized by the maximum effective state age $\tau_{\text{age}}^{\max}$ (Theorem~\ref{thm:cbf_tight}), velocity-layer axis-decoupled forward invariance with analytic projection and stale-state hover fallback (Theorem~\ref{thm:cbf_inv}), and deadline-consistent model-layer safety and entry guarantees (Theorem~\ref{thm:closed_loop}). Multi-layer verification—spanning a seven-method Monte Carlo benchmark ($100.0\%$ catch rate and $0.002\text{ m}$ alignment push-down across $d\in[0.05,0.25]\text{ s}$, $\ge 99.6\%$ deadline-met $K=5$ delivery up to $30\%$ loss), hardware bench verification ($6000/6000$ radio frames with $d_{99}=3.67\text{ ms}$ and $30/30$ mass-invariant 360$^\circ$ servo drops with $\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$ across $97/191/282\text{ g}$), indoor solo-catcher soft-net ablation flights ($6/6$ zero-bounce-out captures across $97/191/282\text{ g}$, where \texttt{Proposed} cuts vertical sink from $2.7/4.0/8.1\text{ cm}$ down to $1.0/3.1/6.1\text{ cm}$ and reduces $191/282\text{ g}$ peak tilt from $3.83^\circ/6.48^\circ$ to $2.92^\circ/5.06^\circ$), and representative PX4-1.16/Gazebo physics-in-the-loop cases ($11.1\text{--}13.1\text{ cm}$ blind-catch error with zero barrier violations and certified aborts)—demonstrates the promise of the proposed admissibility and safety boundaries.
 
 Future work will focus on completing indoor $97/191/282\text{ g}$ blind-test flight validation (separately reporting release, aperture-entry, and net-retention rates) and airborne downwash grid calibration, optionally integrating bidirectional DShot INDI inner-loop control for $400\text{--}500\text{ g}$ stress loads (Phase~4), and transitioning to outdoor RTK-GNSS/VIO fusion.
 

@@ -50,31 +50,32 @@ class S6SoloBNode(Px4Drone):
 
         # ── S6 任务参数 ──
         self.declare_parameter('mode', 'noff')                 # 'noff' | 'proposed'
-        self.declare_parameter('target_alt_m', 1.20)           # 悬停目标高度 (m，正值向上)
-        self.declare_parameter('max_climb_speed', 0.45)        # 起飞爬升速度上限 (m/s)
+        self.declare_parameter('target_alt_m', 0.40)           # 悬停目标高度 (m，正值向上)
+        self.declare_parameter('max_climb_speed', 0.35)        # 起飞爬升速度上限 (m/s)
         self.declare_parameter('max_xy_speed', 0.60)           # 水平纠偏速度上限 (m/s)
         self.declare_parameter('kp_xy', 1.2)
         self.declare_parameter('kp_z', 1.4)
         self.declare_parameter('hover_tol_m', 0.12)            # 判定进入悬停就绪的高度误差 (m)
         self.declare_parameter('hover_settle_s', 1.0)          # 稳悬确认时长 (s)
         self.declare_parameter('max_flight_s', 180.0)          # 单次最长飞行保护 (s)
+        self.declare_parameter('land_on_gcs_loss', True)       # QGC 断连自动停止任务并降落
 
         # ── C4 软接导纳 + 前馈参数（mode='proposed' 生效）──
         self.declare_parameter('m0_kg', 2.0)                   # B 机空载质量 (kg)
         self.declare_parameter('m_hat_prior', 0.20)            # 先验载荷质量 (kg)
-        self.declare_parameter('contact_imu_thresh', 3.5)      # |az_imu + g| 冲击阈值 (m/s²)
+        self.declare_parameter('contact_imu_thresh', 8.0)      # |az_imu + g| 冲击阈值 (m/s²)，避开悬停 3.5-5.1 m/s² 常态振动
         self.declare_parameter('contact_vz_thresh', 0.22)      # 悬停下坠速度阈值 (m/s, NED +z)
         self.declare_parameter('contact_cooldown_s', 2.0)      # 连续两次触网事件最小间隔 (s)
         self.declare_parameter('a_dive', 1.6)                  # 温和下潜加速度 (m/s²)
         self.declare_parameter('dive_duration_s', 0.45)        # 温和下潜持续时长 (s)
-        self.declare_parameter('dive_min_alt_m', 0.90)         # 下潜绝对高度底线 (m)
+        self.declare_parameter('dive_min_alt_m', 0.30)         # 下潜绝对高度底线 (m)
 
         self.s6_mode = str(self.get_parameter('mode').value).strip().lower()
         if self.s6_mode not in ('noff', 'proposed'):
             raise ValueError(f"unsupported s6 mode: {self.s6_mode!r} (expected 'noff' or 'proposed')")
         self.target_alt_m = float(self.get_parameter('target_alt_m').value)
-        if not (0.60 <= self.target_alt_m <= 2.20):
-            raise ValueError(f"target_alt_m={self.target_alt_m} out of safe indoor range [0.60, 2.20]")
+        if not (0.35 <= self.target_alt_m <= 2.20):
+            raise ValueError(f"target_alt_m={self.target_alt_m} out of safe indoor range [0.35, 2.20]")
         self.max_climb_speed = float(self.get_parameter('max_climb_speed').value)
         self.max_xy_speed = float(self.get_parameter('max_xy_speed').value)
         self.kp_xy = float(self.get_parameter('kp_xy').value)
@@ -82,6 +83,7 @@ class S6SoloBNode(Px4Drone):
         self.hover_tol_m = float(self.get_parameter('hover_tol_m').value)
         self.hover_settle_s = float(self.get_parameter('hover_settle_s').value)
         self.max_flight_s = float(self.get_parameter('max_flight_s').value)
+        self.land_on_gcs_loss = bool(self.get_parameter('land_on_gcs_loss').value)
 
         self.m0_kg = float(self.get_parameter('m0_kg').value)
         self.m_hat_prior = float(self.get_parameter('m_hat_prior').value)
@@ -164,6 +166,9 @@ class S6SoloBNode(Px4Drone):
 
     def _cb_dive(self, msg: Float64):
         delay_s = max(0.0, min(5.0, float(msg.data)))
+        if self.target_alt_m <= 0.55:
+            self.get_logger().warn(f'B(S6): 低空安全保护（target_alt={self.target_alt_m:.2f}m ≤ 0.55m），拒绝 /s6/dive 下潜请求')
+            return
         if self.phase not in ('HOVER_READY', 'CAUGHT_HOLD'):
             self.get_logger().warn(f'B(S6): 当前 phase={self.phase}，忽略 /s6/dive 请求')
             return
@@ -206,9 +211,9 @@ class S6SoloBNode(Px4Drone):
         vz_hit = float(self.vel[2]) >= self.contact_vz_thresh
         return bool(imu_hit or vz_hit)
 
-    def step(self):
+    def control(self):
         now = time.monotonic()
-        if not self._pos_valid:
+        if not self._lpos_valid:
             return
 
         # 记录原地起飞点（仅在起飞前锁定一次）
@@ -221,6 +226,14 @@ class S6SoloBNode(Px4Drone):
                 f'B(S6): 锁定原地起飞点 xy=({self._home_xy[0]:.3f}, {self._home_xy[1]:.3f}) '
                 f'yaw={math.degrees(self._home_yaw):.1f}° → 爬升目标高度 {self.target_alt_m:.2f}m'
             )
+
+        # QGC 地面站断连保护（一旦 PX4 报告 gcs_connection_lost=True 立即停止任务并平稳降落）
+        if self.land_on_gcs_loss and self.gcs_connection_lost and self.phase != 'LAND':
+            self.get_logger().error('B(S6): ⚠️ 检测到 QGC 地面站断开连接 (gcs_connection_lost=True) → 立即停止任务并自动平稳降落！')
+            self.phase = 'LAND'
+            self.land()
+            self._publish_s6_state(now, 0.0)
+            return
 
         # 最长飞行时间兜底
         if self._flight_t0 is not None and (now - self._flight_t0) >= self.max_flight_s:
@@ -359,6 +372,8 @@ class S6SoloBNode(Px4Drone):
             )
         self._publish_s6_state(now, az_ff_ned)
 
+    step = control
+
 
 def main():
     rclpy.init()
@@ -369,7 +384,8 @@ def main():
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

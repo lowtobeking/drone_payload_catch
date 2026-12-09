@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'tools'))
 
 import analyze_solo_flight as asf
+import calibrate_b_hover_thrust as cbht
 import extract_s6_bag_to_csv as ext
 import preflight_params as pp
 
@@ -125,17 +126,43 @@ def test_s6_node_launch_and_safety_gates():
     ast.parse(launch_src)
     assert 'class S6SoloBNode(Px4Drone):' in node_src
     assert 'compute_admittance_vz' in node_src
-    assert "'target_alt_m', 1.20" in node_src
+    assert "'target_alt_m', 0.40" in node_src
+    assert "'land_on_gcs_loss', True" in node_src
+    assert 'self.gcs_connection_lost' in node_src
     assert "'safety_supervisor'" in launch_src
     assert "'monitored_drones': [1]" in launch_src
     assert "'require_rc': True" in launch_src
     assert "'preflight_report': LaunchConfiguration('preflight_report')" in launch_src
-    assert "'target_alt_m': '1.20'" in launch_src
+    assert "'target_alt_m': '0.40'" in launch_src
+    assert "'contact_imu_thresh': '8.0'" in launch_src
+    assert "'contact_imu_thresh', 8.0" in node_src
     assert 's6_solo_b = payload_catch.s6_solo_b_node:main' in setup_src
+
+
+def test_hover_thrust_calibrator():
+    samples = [
+        {'hover_thrust': 0.50, 'valid': 1.0, 'alt_m': 0.10, 'vz_ned': 0.0},  # ground ignored
+        {'hover_thrust': 0.60, 'valid': 1.0, 'alt_m': 0.50, 'vz_ned': 0.40}, # fast vz ignored
+        {'hover_thrust': 0.48, 'valid': 0.0, 'alt_m': 0.50, 'vz_ned': 0.0},  # invalid ignored
+    ] + [
+        {'hover_thrust': 0.462 + (i % 3) * 0.002, 'valid': 1.0, 'alt_m': 0.45, 'vz_ned': 0.02}
+        for i in range(15)
+    ]
+    res = cbht.summarize_hover_thrust(samples, min_alt_m=0.25, max_abs_vz=0.15, min_valid_samples=10)
+    assert res['ok'] is True and res['count'] == 15
+    assert abs(float(res['recommended_mpc_thr_hover']) - 0.464) <= 0.002
+
+    ok, _ = cbht.validate_hover_thrust_write(0.464, mpc_thr_min=0.12)
+    assert ok is True
+    bad1, _ = cbht.validate_hover_thrust_write(0.15, mpc_thr_min=0.12)
+    assert bad1 is False
+    bad2, _ = cbht.validate_hover_thrust_write(0.85, mpc_thr_min=0.12)
+    assert bad2 is False
 
 
 if __name__ == '__main__':
     test_quat_and_impact_slicing()
     test_serial_mavlink_open_parser()
     test_s6_node_launch_and_safety_gates()
+    test_hover_thrust_calibrator()
     print('test_s6_solo_b PASS')

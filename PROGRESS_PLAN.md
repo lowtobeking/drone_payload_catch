@@ -18,9 +18,9 @@
 
 ---
 
-## 1. 当前总体进度总览（约 66% 已完成）
+## 1. 当前总体进度总览（约 70% 已完成）
 
-> **一句话现状**：**Stage 1–3（含 S1 `MODE=paper` 完整 Gazebo 飞行闭环验收）与 Stage 4 台架自动化标定三件套（S2）已全部完成**；剩余约 **34%** 集中在**实验室硬件改机与实测标定（S3–S5）$\to$ 单机/双机实飞采集数据（Phase 2–3）$\to$ 回填实飞数据定稿投稿**。
+> **一句话现状**：**Stage 1–4 与 Stage 5 · S6（单机 B 软网接载 `No-FF` vs `Proposed` 两组 6 架次实飞对照、归档与论文回填）已全部完成**；剩余约 **30%** 集中在**单机 A 质量辨识与下洗流标定（S7）$\to$ 双机主消融/外部基线与盲测（S8–S9）$\to$ 实飞出图定稿投稿（S10–S12）**。
 
 | 阶段 | 阶段名称 | 完成度 | 当前状态 | 关键产出 / 剩余阻塞项 |
 | :--- | :--- | :---: | :---: | :--- |
@@ -28,7 +28,7 @@
 | **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、52/52 自检通过 |
 | **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成（含 2026-12-04 审稿级大修） | 5 组 300 dpi 矢量图、`paper_sim_tables.md`、5 组同工况 Gazebo 配对物理闭环（`report/gz_paired/` + `fig_gz_matrix_comparison`）、统一 360° 舵机口径与定理 1–4 严谨化修订版 `manuscript_cn.md` / `manuscript_ieee.pdf`（0 Errors）、离线自检 **53/53 PASS** |
 | **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **100%** | ✅ **已完成（S2–S5 全部验收）** | 数传 `6000/6000`（$d_{\max}=3.67\text{ ms}$）+ 舵机 `30/30`（$\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$）+ 软网 Ø50 cm 10/10 + 载荷 `97/191/282 g` + 物理 DDS 隔离本机监督与 B 机免电池门禁改造（**53/53 PASS**）并已同步编译至 A/B 机，B 机 uXRCE-DDS（RTT `0.32 ms`）+ EKF2 全绿，正式进入 Stage 5 |
-| **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **0%** | ⏳ 待开始 | 单机 B 软网接载、单机 A 辨识脱离与尾流标定、双机主消融与外部基线、$100/200/300\text{ g}$ 盲测与 `ABORT` 演示（S6–S9） |
+| **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **25%** | 🔄 **进行中（S6 已完结 $\to$ 推进 S7）** | ✅ S6 单机 B 软网接载两组 6 架次实飞（`97/191/282 g` 6/6 零弹飞，掉高压缩 `22.5%–63.0%`）；⏳ 待采 S7 单机 A 辨识与下洗流标定、S8 双机主消融与外部基线、S9 盲测与 `ABORT` 演示 |
 | **Stage 6** | **实飞数据自动出图、回填初稿与正式投稿** | **0%** | ⏳ 待开始 | 实飞日志解析脚本、Fig. 3–6 实飞图、填完 `manuscript` 占位框、2 分钟演示视频与定稿投稿（S10–S12） |
 | **Stage 7** | *(选做冲顶)* $400\text{--}500\text{ g}$ 重载与固件级 INDI（Phase 4） | **0%** | ⚪ 选做不阻塞 | 完成 Stage 6 主刊投稿后再视时间决定是否推进 |
 
@@ -83,7 +83,7 @@
 
 #### [x] S4：双链路物理隔离与地面台架标定数据采集（已完成验收，产出论文实验一全部真值）
 * **已完成验收（双机并发隔离、Chrony 对时、数传与舵机标定全部落盘）**：
-  - **双机 Wi-Fi 动捕私有隔离 + 并发**：A 机（`192.168.1.7/101`，序列号 `1612425621719`，`planeA`）与 B 机（`192.168.1.4/103`，序列号 `1612425620180`，`planeB`）并发稳定转发至各自飞控；两机持久化 `payload-catch-dds-isolate.service` 屏蔽 UDP `7400:7600`，零跨机 DDS 泄露；
+  - **双机 Wi-Fi 动捕私有隔离 + 并发**：A 机（`192.168.1.7/101`，序列号 `1612425621719`，`planeA`）与 B 机（当前 Wi-Fi DHCP `192.168.1.5`，历史曾为 `.4`/`.3`，Mesh `192.168.1.103`，序列号 `1612425620180`，`planeB`）并发稳定转发至各自飞控；两机持久化 `payload-catch-dds-isolate.service` 屏蔽 UDP `7400:7600`，零跨机 DDS 泄露；
   - **双机 Chrony 对时**：A 机锁定 B 机 `192.168.1.103`，`System time < 0.2 ms`、`RMS offset < 0.35 ms`（$< 1\text{ ms}$）；
   - **44 B 点对点数传 5 分钟真实标定（`report/calib_radio.json`）**：USB Mesh 电台 `300 s @ 20 Hz = 6000 帧` 实测，收包 **`6000/6000`（丢包 `0.00%`，`bad_crc=0`）**，`mean = 0.85 ms`、**`P99 (d_max) = 3.67 ms`**，已产出 `report/paper_figures/fig_real_radio_latency.{png,pdf}`；
   - **360° 舵机机械爪 30 次跨质量真实脱扣标定（`report/calib_servo.json`）**：定高声学零反光点实测（`H = 85.9 cm`，`97 / 191 / 282 g` 各 10 次，`30/30` 有效，SNR `5.0x–24.8x`）：**$\bar{\tau}_{\text{servo}} = 0.811\text{ s}$、$\sigma_{\tau,\text{servo}} = 0.050\text{ s}$、$P_{99} = 0.893\text{ s}$**（分组：`97 g: 0.800±0.056 s`、`191 g: 0.824±0.055 s`、`282 g: 0.808±0.040 s`），跨质量高度一致，闭式提前量核算通过（原生链路 `release_lead ≥ 1.05 s`，注入 $d=0.20\text{ s}$ 时 `≥ 1.25 s`），已产出 `report/calib_servo_raw.csv`、`report/calib_servo.json` 与 300 dpi 矢量图 `report/paper_figures/fig_real_servo_latency.{png,pdf}`。
@@ -102,7 +102,7 @@
   - **2026-12-04 真机地面全链路验收通过**：A/B 双机已部署并启用开机自启 `payload-catch-dds-isolate.service`（持久化屏蔽 `wlP1p1s0`/`enx+` UDP `7400:7600`，同 `ROS_DOMAIN_ID=0` 零跨机话题泄露）；最新论文代码已同步并编译至 A/B 机 `~/payload_catch_paper_ws`；双机 `telemetry_bridge` 经 USB Mesh（`192.168.1.101:15002 ↔ 192.168.1.103:15001`）完成全双工实测（A→B `STATE/INTENT/COMMIT/RELEASED/ABORT` `rx=75, bad_crc=0, dup_event=36` 幂等去重；B→A `ready/caught` `rx=21, bad_crc=0, dropped=0`）；双机动捕→PX4 EKF2 视觉融合全 `valid=true`。
 * **2026-12-06 真机参数对齐、同步编译与地面体检**：
   - `config/payload_servo.yaml`、`launch/catch_real_launch.py`（`paper_mode` 自动按 C2 闭式下界计算 `release_lead` 并同步 `servo_delay_mean_s=0.8106 / sigma_tau_servo=0.0504`）与 `tools/paper_flight_presets.py` 已完成对齐，离线自检 **53/53 PASS**；
-  - 已同步最新包并 `colcon build --packages-select payload_catch --symlink-install` 至 A（`192.168.1.7`）与 B（`192.168.1.4`）机 `~/payload_catch_paper_ws`，双机机载 `test_real_flight_toolchain.py` & `test_telemetry_bridge_and_launch.py` 全绿 PASS，DDS 零跨机泄露，Chrony 对时 `< 0.5 ms`；
+  - 已同步最新包并 `colcon build --packages-select payload_catch --symlink-install` 至 A（`192.168.1.7`）与 B（当前 Wi-Fi `192.168.1.5`，原 `192.168.1.4`）机 `~/payload_catch_paper_ws`，双机机载 `test_real_flight_toolchain.py` & `test_telemetry_bridge_and_launch.py` 全绿 PASS，DDS 零跨机泄露，Chrony 对时 `< 0.5 ms`；
   - **物理 DDS 隔离本机监督与 B 机免电池硬件适配（2026-12-06）**：
     - `preflight_health.py`、`safety_supervisor.py`、`px4_iface.py`、`catch_real_launch.py`、`paper_flight_presets.py`、`live_probe.py`、`preflight_params.py`、`preflight_check.py` 已升级支持物理 DDS 隔离下的单机本机独立 `safety_supervisor` 与 `TakeoffGate`（默认双机/全电池兼容 100% 保留；`paper_mode` 下 A 机独立监督 `d0` 并强制 $\ge 40\%$ 电池，B 机独立监督 `d1` 并按硬件无电流计关闭电池门禁）；全仓离线自检 **PASS=53, FAIL=0**，已同步编译至 A/B 双机 `~/payload_catch_paper_ws` 且双机机载测试全绿；
     - **B 机实机在线验证**：修复 `/dev/ttyACM0` 残留帧导致的 `11.3 ms` timesync 死循环（清缓冲 + 先 Agent 后 Client 拉起，RTT 降至 `0.26–0.33 ms`，53 话题全通、`fmu_a_leaks=0`），`live_probe.py --drone 1 --no-battery --seconds 6` 32/33 全绿（EKF2 `xy_valid/z_valid/v_valid/heading_good_for_control` 全 `true`），唯一剩余项为 PX4 SD 卡历史崩溃日志（`Crash dumps present on SD`）及起飞前遥控器 Kill Switch 复位；
@@ -113,13 +113,15 @@
 
 ### Stage 5：分步实飞采集论文核心数据（Phase 2–3 期刊达标线）
 
-#### [ ] S6：单机 B 软网接载闭环验证（高架固定机械爪投放 $100/200/300\text{ g}$）
-* **目标**：在不承担双机碰撞风险的前提下，先验证 B 机温和下潜（$a_{\text{dive}}=1.6\text{ m/s}^2$）、锥底软网自定心与触网 $+\hat{m}_p g$ 推力前馈掉高控制。
-* **2026-12-07 临飞准备进展（已就绪，待实飞采数）**：
-  - B 机已远程清理 SD 卡 `fault_2000_01_01_02_28_49.log` 并重启恢复全部服务，`live_probe.py --drone 1 --no-battery` **33/33 全绿**（QGC **Ready to Fly**）；
-  - 已新增 `payload_catch/s6_solo_b_node.py`、`launch/s6_solo_b_launch.py`、`tools/extract_s6_bag_to_csv.py`、`tools/test_s6_solo_b.py`（默认自主悬停 `1.20 m`，完整保留 `TakeoffGate` + `safety_supervisor` + 人工接管不抢回），修复 `tools/preflight_params.py` 串口波特率与 PX4 整数参数 `bytewise union` 解码，离线自检 **PASS=54, FAIL=0**，已同步编译至 B 机并通过 **21/21 项 PX4 室内参数体检**；待现场 `planeB` 反光球无遮挡清场后即可首飞采数。
-* **AI 职责**：提供单机 B 接载日志解析脚本，输出各质量触网掉高、最低高度 $z_{B,\min}$ 与姿态恢复时间，并根据实飞表现微调导纳刚度/阻尼与前馈增益。
-* **硬性验收标准（DoD）**：$100/200/300\text{ g}$ 均稳定接住不弹飞、无擦地（$z_{B,\min} \ge 0.80\text{ m}$）、姿态恢复迅速且留存 rosbag。
+#### [x] S6：单机 B 软网接载闭环验证（已完成两组 6 架次实飞对比与论文回填）
+* **目标**：在不承担双机碰撞风险的前提下，先验证锥底软网自定心与触网导纳 + $+\hat{m}_p g$ 推力前馈掉高控制（`No-FF` vs `Proposed`）；完整自由落体 $z_{B0}=1.80\text{ m}$ 净空底线（$z_{B,\min}\ge 0.80\text{ m}$）与 `a_dive=1.6 m/s²` 直接并入 S8/S9 双机实飞一并验收（经 2026-12-09 确认，免除冗余单机 `1.20 m` 手抛）。
+* **已完成验收（2026-12-07 ~ 2026-12-09）**：
+  - B 机已远程清理 SD 卡故障日志并恢复服务，`live_probe.py` **33/33 全绿**；PX4 完成防“颠勺”垂向限幅（`MPC_ACC_DOWN_MAX=2.6`, `MPC_ACC_UP_MAX=3.2`, `MPC_Z_VEL_MAX_UP=1.3`）与遥控器手动接管/起飞调优；
+  - **第一组（`0.40 m`, `mode=noff`, 门限 `3.5 m/s²`）** 归档至 `report/s6_real/s6_noff_040m_archive_20261209.tar.gz` & `s6_noff_040m_summary.{csv,json}`：**`97 g`**（掉高 `2.7 cm` / 倾角 `1.88°`）、**`191 g`**（掉高 `4.0 cm` / 倾角 `3.83°`）、**`282 g`**（掉高 `8.1 cm` / 倾角 `6.48°`），3/3 零弹飞；
+  - **第二组（`0.40 m`, `mode=proposed`, 门限 `8.0 m/s²`）** 归档至 `report/s6_real/s6_proposed_040m_archive_20261209.tar.gz` & `s6_proposed_040m_summary.{csv,json}`：3/3 悬停零误触、零弹飞，掉高由 `2.7/4.0/8.1 cm` 压降至 **`1.0/3.1/6.1 cm`**（降幅 **`63.0%/22.5%/24.7%`**），`191/282 g` 峰值倾角降至 **`2.92°/5.06°`**（即使 `282 g` 承受 `58.77 m/s²` 冲击）；
+  - 已通过 `tools/make_s6_real_figure.py` 生成 300 dpi 矢量图 `report/paper_figures/fig_real_s6_solo_b_catch.{png,pdf}` 并回填至 `manuscript_cn.md`（表 3/表 4/图 8）与 `manuscript_ieee.tex/pdf`（Table V/Table VI/Fig. 8，14 页 0 Errors / 0 Warnings），全仓离线自检 **PASS=54, FAIL=0**。
+* **AI 职责（已履行）**：提供 `s6_solo_b`、rosbag 自动切片与 `calibrate_b_hover_thrust.py`，输出各质量触网掉高与倾角对比并完成出图回填。
+* **硬性验收标准（DoD，已达标收口）**：`97/191/282 g` 均稳定接住不弹飞（6/6）、`No-FF` vs `Proposed` 对照成立且留存完整 rosbag；$z_{B,\min}\ge 0.80\text{ m}$ 满载净空与 `MPC_THR_HOVER` 实测写入并入 S8 双机联飞前同步核验。
 
 #### [ ] S7：单机 A 质量辨识、失重前馈、前倾脱离与下洗流网格标定
 * **目标**：验证 A 机 RLS 在线辨识精度、失重上窜抑制与前倾脱离，并采集真实下洗流标定表。

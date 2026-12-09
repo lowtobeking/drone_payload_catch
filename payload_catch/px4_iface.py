@@ -187,6 +187,7 @@ class Px4Drone(Node):
         self._yaw = 0.0
         self._armed = False
         self._nav_state = 0
+        self._gcs_connection_lost = False
         self._pos_ok = False
         self._att_ok = False
         self._offboard_confirmed = False
@@ -294,6 +295,11 @@ class Px4Drone(Node):
         if not self._accept_px4('status',msg): return
         self._armed = (msg.arming_state == 2)
         self._nav_state = msg.nav_state
+        self._gcs_connection_lost = bool(getattr(msg, 'gcs_connection_lost', False))
+
+    @property
+    def gcs_connection_lost(self) -> bool:
+        return bool(self._gcs_connection_lost)
 
     def _on_lpos(self, msg):
         if not self._accept_px4('lpos',msg): return
@@ -529,6 +535,7 @@ class Px4Drone(Node):
                   if self.sensor_constraints_enable else [])
         health += flight_reasons(self._takeoff_gate.health[self.drone_id].snapshot(time.monotonic()),
                                  require_rc=self._takeoff_gate.require_rc,
+                                 require_battery=getattr(self._takeoff_gate, 'require_battery', True),
                                  sitl_ground_mag=self._takeoff_gate.sitl_ground_mag)
         d = safety_decision(
             now, self._safety_state, self._safety_reason,
@@ -681,6 +688,12 @@ class Px4Drone(Node):
         now = time.monotonic()
         if not self._fleet_ready():return False
         if self._operator_paused or not self._supervisor_permit or not self._supervisor_watch.fresh(time.time(),now):
+            if now - self._gate_log_at >= 2.0:
+                self.get_logger().warn(
+                    f'[{self.drone_id}] TAKEOFF WAITING: paused={self._operator_paused} '
+                    f'supervisor_permit={self._supervisor_permit} '
+                    f'supervisor_fresh={self._supervisor_watch.fresh(time.time(), now)}')
+                self._gate_log_at = now
             return False
         if self._resuming:
             return self._armed and all(not flight_reasons(acc.snapshot(now),
