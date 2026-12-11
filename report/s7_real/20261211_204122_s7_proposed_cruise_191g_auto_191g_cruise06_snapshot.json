@@ -1,0 +1,24 @@
+{
+  "trial_id": "s7_proposed_cruise_191g_auto_191g_cruise06",
+  "mass_g": 191.0,
+  "ff_enabled": true,
+  "n_rows": 195,
+  "duration_s": 11.637,
+  "hover_thrust_u_mean": null,
+  "hover_thrust_u_median": null,
+  "hover_thrust_u_std": null,
+  "hover_thr_est_median": null,
+  "hover_power_w_median": 308.98,
+  "hover_power_w_std": 2.79,
+  "n_hover_samples": 53,
+  "release_snapshot": {
+    "source": "planned_release_time",
+    "x_ned": 0.6587,
+    "y_ned": 2.0821,
+    "z_ned": -0.5747,
+    "vx_ned": 0.5904,
+    "vy_ned": -0.0456,
+    "vz_ned": -0.0361,
+    "m_hat_kg": 0.1809
+  }
+}

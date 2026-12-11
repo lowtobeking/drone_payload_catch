@@ -77,6 +77,7 @@ class Px4Drone(Node):
         self.declare_parameter('control_hz', control_hz)
         self.declare_parameter('px4_version', px4_version)
         self.declare_parameter('auto_arm', auto_arm)
+        self.declare_parameter('land_on_offboard_exit', False)
         self.declare_parameter('preflight_report', '')
         self.declare_parameter('preflight_require_gps', True)
         self.declare_parameter('preflight_require_rc', True)
@@ -153,6 +154,7 @@ class Px4Drone(Node):
             self.create_subscription(String,'/fleet/link_'+('a' if self.drone_id==0 else 'b'),self._on_fleet_link,10)
         self.hz = float(self.get_parameter('control_hz').value)
         self.auto_arm = bool(self.get_parameter('auto_arm').value)
+        self.land_on_offboard_exit = bool(self.get_parameter('land_on_offboard_exit').value)
         self.world_offset = np.asarray(self.get_parameter('world_offset').value,
                                        float).reshape(3)
         self.sp_rate_limit = float(self.get_parameter('sp_rate_limit').value)
@@ -732,6 +734,13 @@ class Px4Drone(Node):
         if self._landing:
             return
         if self._ever_offboard and self._nav_state!=14 and not self._resuming:
+            if self.land_on_offboard_exit and self._armed and not self._landing:
+                self.publish_release_permit(False)
+                self.get_logger().warn(
+                    f'[{self.drone_id}] 切出 Offboard (nav_state={self._nav_state}) → 交给飞控 AUTO.LAND 自动降落并停止 Offboard'
+                )
+                self.land()
+                return
             self._pause_task('PX4/RC left Offboard')
             self._safety_request('pause','PX4/RC left Offboard');return
         if self._operator_paused:return

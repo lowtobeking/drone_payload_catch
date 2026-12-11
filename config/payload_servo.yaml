@@ -11,8 +11,9 @@ payload_servo:
     open_us: 1700
     period_ns: 20000000  # 50Hz, same requested profile as bench GUI; waveform unmeasured.
     release_delay_s: 0.8106  # S4 30/30 acoustic bench mean (report/calib_servo.json).
+    action_duration_s: 1.20  # Timed PWM drive duration (> P99=0.893 s) so 360-deg claw fully opens.
     delay_reference: operator_direct  # Direct 1700us command-to-detachment bench calibration.
     delay_tolerance_s: 0.02  # Write/scheduler bound; timed mode does not measure physical jitter.
     feedback_timeout_s: 0.15  # Used by sensor mode only; timed mode has no feedback sensor.
-    max_output_s: 1.35  # Independent bound covering 0.8106 s mean + 3*sigma (0.151 s) + margin.
+    max_output_s: 1.50  # Independent bound covering action_duration_s (1.20 s) + margin.
     attempt_record: /var/lib/payload_catch/pwm33_attempt.json

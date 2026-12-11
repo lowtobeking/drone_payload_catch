@@ -201,7 +201,7 @@ class SafetySupervisor(Node):
         positions={i:self.position[i][1] for i in self.position if now-self.position[i][0] <= 1}
         if self.land_targets:
             for i,action in landing_order(self.land_targets,positions,armed,landed).items():
-                if self.action[i] not in ('kill','manual'): self.action[i]=action
+                if i in self.action and self.action[i] not in ('kill','manual'): self.action[i]=action
         progress={}
         for i in mon:
             action=self.action[i]

@@ -42,6 +42,7 @@ def generate_launch_description():
         'safety_alt_min': '-0.5',
         'safety_tilt_max_deg': '35.0',
         'auto_arm': 'false',
+        'land_on_offboard_exit': 'true',
     }
     decls = [DeclareLaunchArgument(k, default_value=v) for k, v in defaults.items()]
 
@@ -65,6 +66,7 @@ def generate_launch_description():
         parameters=[{
             'drone_id': 1,
             'auto_arm': _b('auto_arm'),
+            'land_on_offboard_exit': _b('land_on_offboard_exit'),
             'preflight_report': LaunchConfiguration('preflight_report'),
             'preflight_require_gps': False,
             'preflight_require_rc': True,

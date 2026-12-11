@@ -18,9 +18,9 @@
 
 ---
 
-## 1. 当前总体进度总览（约 70% 已完成）
+## 1. 当前总体进度总览（约 75% 已完成）
 
-> **一句话现状**：**Stage 1–4 与 Stage 5 · S6（单机 B 软网接载 `No-FF` vs `Proposed` 两组 6 架次实飞对照、归档与论文回填）已全部完成**；剩余约 **30%** 集中在**单机 A 质量辨识与下洗流标定（S7）$\to$ 双机主消融/外部基线与盲测（S8–S9）$\to$ 实飞出图定稿投稿（S10–S12）**。
+> **一句话现状**：**Stage 1–4 与 Stage 5 · S6（单机 B 软网接载）+ S7（单机 A 三档质量 RLS、失重前馈、前倾脱离与平飞下洗流标定，共 13 架次实飞、归档与出图）已全部验收收口**；剩余约 **25%** 集中在**双机主消融/外部基线与盲测（S8–S9）$\to$ 实飞出图定稿投稿（S10–S12）**。
 
 | 阶段 | 阶段名称 | 完成度 | 当前状态 | 关键产出 / 剩余阻塞项 |
 | :--- | :--- | :---: | :---: | :--- |
@@ -28,7 +28,7 @@
 | **Stage 2** | 核心纯算法层、44 B 数传桥与 A/B 动作链改造 | **100%** | ✅ 已完成 | `keepout.py`、`coord_cert.py`、`mass_estimator.py`、`telemetry_codec.py`、`telemetry_bridge_node.py`、`a_node.py`、`b_node.py`、`M7_paper_cylinder_net`、52/52 自检通过 |
 | **Stage 3** | 论文仿真扫参、5 组期刊矢量图、中英文精修初稿与 S1 SITL 闭环 | **100%** | ✅ 已完成（含 2026-12-04 审稿级大修） | 5 组 300 dpi 矢量图、`paper_sim_tables.md`、5 组同工况 Gazebo 配对物理闭环（`report/gz_paired/` + `fig_gz_matrix_comparison`）、统一 360° 舵机口径与定理 1–4 严谨化修订版 `manuscript_cn.md` / `manuscript_ieee.pdf`（0 Errors）、离线自检 **53/53 PASS** |
 | **Stage 4** | **实验室硬件改机与地面台架标定（Phase 1）** | **100%** | ✅ **已完成（S2–S5 全部验收）** | 数传 `6000/6000`（$d_{\max}=3.67\text{ ms}$）+ 舵机 `30/30`（$\bar{\tau}_{\text{servo}}=0.811\pm 0.050\text{ s}$）+ 软网 Ø50 cm 10/10 + 载荷 `97/191/282 g` + 物理 DDS 隔离本机监督与 B 机免电池门禁改造（**53/53 PASS**）并已同步编译至 A/B 机，B 机 uXRCE-DDS（RTT `0.32 ms`）+ EKF2 全绿，正式进入 Stage 5 |
-| **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **25%** | 🔄 **进行中（S6 已完结 $\to$ 推进 S7）** | ✅ S6 单机 B 软网接载两组 6 架次实飞（`97/191/282 g` 6/6 零弹飞，掉高压缩 `22.5%–63.0%`）；⏳ 待采 S7 单机 A 辨识与下洗流标定、S8 双机主消融与外部基线、S9 盲测与 `ABORT` 演示 |
+| **Stage 5** | **单机与双机 $100\text{--}300\text{ g}$ 实飞刷数据（Phase 2–3）** | **60%** | 🔄 **进行中（S6、S7 全部完结归档 $\to$ 进入 S8 双机联飞）** | ✅ S6 单机 B 软网接载 6/6 完结；✅ S7 单机 A 全套 13 架次实飞完结归档（`97/191/282 g` `noff 4.85/7.23/12.00 cm → proposed 1.65/0.00/1.43 cm` 降幅 `66%/100%/88%`，悬停 RLS 均值 RMSE `13.11 g`，前倾脱离 `-6.52°/+0.70 m`，`vx=0.60 m/s` 三档平飞拟合落盘 `config/aero_calib_real.json` 与 2 组 300 dpi 矢量图）；⏳ 推进 S8 双机主消融/外部基线与 S9 盲测 |
 | **Stage 6** | **实飞数据自动出图、回填初稿与正式投稿** | **0%** | ⏳ 待开始 | 实飞日志解析脚本、Fig. 3–6 实飞图、填完 `manuscript` 占位框、2 分钟演示视频与定稿投稿（S10–S12） |
 | **Stage 7** | *(选做冲顶)* $400\text{--}500\text{ g}$ 重载与固件级 INDI（Phase 4） | **0%** | ⚪ 选做不阻塞 | 完成 Stage 6 主刊投稿后再视时间决定是否推进 |
 
@@ -123,10 +123,19 @@
 * **AI 职责（已履行）**：提供 `s6_solo_b`、rosbag 自动切片与 `calibrate_b_hover_thrust.py`，输出各质量触网掉高与倾角对比并完成出图回填。
 * **硬性验收标准（DoD，已达标收口）**：`97/191/282 g` 均稳定接住不弹飞（6/6）、`No-FF` vs `Proposed` 对照成立且留存完整 rosbag；$z_{B,\min}\ge 0.80\text{ m}$ 满载净空与 `MPC_THR_HOVER` 实测写入并入 S8 双机联飞前同步核验。
 
-#### [ ] S7：单机 A 质量辨识、失重前馈、前倾脱离与下洗流网格标定
+#### [x] S7：单机 A 质量辨识、失重前馈、前倾脱离与下洗流网格标定（已完成全套 13 架次实飞、归档、下洗流拟合与出图验收）
 * **目标**：验证 A 机 RLS 在线辨识精度、失重上窜抑制与前倾脱离，并采集真实下洗流标定表。
-* **AI 职责**：解析 A 机飞行日志验证 RLS $0.5\text{ s}$ 估计误差（目标 $< 20\text{ g}$）与脱扣高度超调（目标 $< 0.10\text{ m}$）；运行 `tools/fit_aero_table.py` 从动捕落点真值拟合 $\boldsymbol{\mu}_{\text{aero}}$ 与 $\sigma_{\text{aero}}$ 并写入配置。
-* **硬性验收标准（DoD）**：RLS 收敛曲线图与下洗流标定表 JSON 落盘；A 机脱扣高度超调 $< 0.10\text{ m}$ 且无抬头急刹。
+* **已完成验收（2026-12-10 ~ 2026-12-11）**：
+  - 新增并部署 S7 单机 A 完整套件：`payload_catch/s7_solo_a_node.py`、`launch/s7_solo_a_launch.py`、`tools/{run_s7_trial.sh,run_s7_auto_trial.sh,s7_auto_seq.py,extract_s7_bag_to_csv.py,compute_aero_drop_offset.py,make_s7_real_figure.py,test_s7_solo_a.py}`、`config/fastrtps_udp_only.xml`；全仓离线自检 **PASS=55, FAIL=0**；
+  - 攻克 7 项实机底层坑并已全部同步编译至 A 机（`192.168.1.7`）：① `passive:eno1` 旁路全量读参；② 单机 `safety_supervisor` 降落 `KeyError: 1`；③ 30 Hz `/fmu/out/battery_status` 功率推力映射（实测空载 `P_0 = 281.5 ± 2.0 W`，等效空重 `m0_kg = 2.55`）；④ root `payload_servo` FastRTPS UDPv4 通信与 `1.5 s` 延迟启动；⑤ `attempt_record` 迁至 `/dev/shm` 消除 ext4 `fsync` 101 ms 卡顿；⑥ 解耦 `action_duration_s = 1.20 s`（`max_output_s = 1.50 s`，保持 `release_delay_s = 0.8106 s`）；⑦ `weight_loss_ff_s = 1.00 s` 覆盖物理脱扣瞬间，前倾脱离 `0.70 m/s × 1.0 s + 0.70 m/s` 爬升；
+  - **全套 13 架次自动化实飞归档**（原始 rosbag 压缩包 `report/s7_real/s7_97g_real_archive_20261211.tar.gz` + `s7_191_282_cruise_real_archive_20261211.tar.gz`、完整摘要 `s7_full_summary_20261211.json`、`manual_drop_coords.csv`、`aero_drop_samples.csv`）：
+    - **三档失重上窜抑制（`noff` vs `proposed` 1.0 s 临界窗）**：**`97 g`** `4.85 ± 0.23 cm → 1.65 cm`（**-66.0%**）、**`191 g`** `7.23 cm → 0.00 cm`（**-100%**）、**`282 g`** `12.00 cm → 1.43 cm`（**-88.1%**，无前馈已突破 10 cm 门槛，前馈后三档全部压至 `< 1.7 cm`）；
+    - **RLS 稳态精度（10 架次悬停均值）**：总体稳态 RMSE **`13.11 g`**（`97 g: 12.75 g`、`191 g: 12.12 g`、`282 g: 15.16 g`，脱扣实测峰值精度如 `191 g → 188.6 g`、`282 g → 283.9 g`，满足 `< 20 g`）；
+    - **前倾拉升脱离（`97 g`, `185740`）**：脱扣瞬间前倾低头 **`-6.52°`**（`forward_escape_ok = True`，零抬头急刹）、爬升 **`+0.70 m`**、前飞 `+0.35 m`；
+    - **下洗流均值-方差正交分解实测标定（`N = 10` 组干净样本：悬停 7 组 + `vx = 0.60 m/s` 三档平飞 3 组）**：已通过 `tools/fit_aero_table.py` 拟合落盘 **`config/aero_calib_real.json`** 与 **`config/aero_calibration.yaml`**（回读校验 100% 通过），拟合结果：`97 g`（$c_\mu=-0.324\text{ s}, \sigma_{\text{aero}}=0.73\text{ cm}, R^2=0.989$）、`191 g`（$c_\mu=-0.317\text{ s}, \sigma_{\text{aero}}=1.11\text{ cm}, R^2=0.981$）、`282 g`（$c_\mu=-0.211\text{ s}, \sigma_{\text{aero}}=2.18\text{ cm}, R^2=0.841$），静态偏置 `b_0 = (-1.33, +0.40) cm`（注：平飞 `--no-escape` 实测进一步印证了脱扣刹车抬头吹风 + 触地滑移对轻载漂移的放大效应）；
+    - **300 dpi 期刊矢量图产出与论文回填**：`report/paper_figures/fig_real_s7_solo_a_rls_ff.{png,pdf}` 与 `report/paper_figures/fig_real_aero_calibration.{png,pdf}` 均经视觉自检零遮挡，且全部 S7 数据与图表已回填至 `manuscript_cn.md`（摘要、表 3/表 5、图 9–10、结论）与 `manuscript_ieee.tex/pdf`（Abstract、Table V/VII、Fig. 9–10、Conclusion，双遍编译 **16 页，0 Errors / 0 Warnings**）。
+* **AI 职责（已履行）**：完成 13 架次日志解析、Y-Up/VRPN 坐标核验、RLS/超调/脱离统计、下洗流表拟合落盘与期刊级出图。
+* **硬性验收标准（DoD，全部达标）**：RLS 收敛曲线图与下洗流标定表 JSON（`config/aero_calib_real.json`）均已落盘；`proposed` 三档脱扣高度超调 `0.00–1.65 cm`（远 `< 0.10 m`）且前倾脱离无抬头急刹；`bash tools/run_checks.sh --quick` **PASS=55, FAIL=0**。
 
 #### [ ] S8：双机 $100\text{--}200\text{ g}$ 主消融与 3 组外部基线实飞对照（论文核心胜负手）
 * **目标**：在真实数传原生延迟 + FIFO 注入 $d = 0.20\text{ s}$ 下，实飞对比 `Full_Proposed` vs `Abl_StateOnly` vs `Abl_NoAeroDebias` vs `Ext1_PureBallisticMPC` vs `Ext2_UndelayedSphericalCBF` vs `Ext3_FixedPID`，并录 1 组断数传/卡钩触发 `ABORT` 熔断演示。

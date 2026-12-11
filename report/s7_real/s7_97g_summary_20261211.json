@@ -1,0 +1,112 @@
+{
+  "date": "2026-12-11",
+  "stage": "Stage 5 · S7 (Solo A 97g hover complete)",
+  "calibration": {
+    "p_hover_empty_w": 281.5,
+    "m0_kg": 2.55,
+    "release_delay_s_mean": 0.8106,
+    "action_duration_s": 1.2,
+    "max_output_s": 1.5,
+    "weight_loss_ff_s": 1.0,
+    "escape_speed_xy_mps": 0.7,
+    "escape_climb_vz_mps": 0.7,
+    "escape_duration_s": 1.0,
+    "attempt_record_dir": "/dev/shm",
+    "payload_servo_startup_delay_s": 1.5,
+    "mocap_gui_to_ned": "x_ned=-Z_gui/1000, y_ned=+X_gui/1000, z_ned=-Y_gui/1000 (Y-up right-handed X-Z ground plane)"
+  },
+  "archive_tar_gz": "report/s7_real/s7_97g_real_archive_20261211.tar.gz",
+  "trials_97g_hover": [
+    {
+      "tag": "20261211_180505_s7_noff_hover_97g_auto_97g_noff_120s",
+      "role": "noff_r1",
+      "mode": "noff",
+      "escape": false,
+      "hover_power_w": 298.17,
+      "m_hat_release_g": 95.4,
+      "rls_ss_rmse_g": 6.99,
+      "overshoot_cm": 5.05
+    },
+    {
+      "tag": "20261211_181417_s7_noff_hover_97g_auto_97g_noff_r2",
+      "role": "noff_r2",
+      "mode": "noff",
+      "escape": false,
+      "hover_power_w": 296.72,
+      "m_hat_release_g": 97.5,
+      "rls_ss_rmse_g": 11.69,
+      "overshoot_cm": 4.91,
+      "aero_dx_ned_cm": -1.3,
+      "aero_dy_ned_cm": 1.18,
+      "aero_norm_cm": 1.76
+    },
+    {
+      "tag": "20261211_183041_s7_noff_hover_97g_auto_97g_noff_r3",
+      "role": "noff_r3",
+      "mode": "noff",
+      "escape": false,
+      "hover_power_w": 295.47,
+      "m_hat_release_g": 79.2,
+      "rls_ss_rmse_g": 15.63,
+      "overshoot_cm": 4.6,
+      "note": "post-touchdown roll excluded from aero fit"
+    },
+    {
+      "tag": "20261211_184052_s7_proposed_hover_97g_auto_97g_prop_noesc",
+      "role": "proposed_ff035",
+      "mode": "proposed",
+      "escape": false,
+      "weight_loss_ff_s": 0.35,
+      "hover_power_w": 295.98,
+      "m_hat_release_g": 88.4,
+      "rls_ss_rmse_g": 11.44,
+      "overshoot_cm": 5.14,
+      "aero_dx_ned_cm": -2.24,
+      "aero_dy_ned_cm": 0.26,
+      "aero_norm_cm": 2.26,
+      "note": "ff=0.35s shut off before physical drop (~0.35s); aero drop & RLS valid"
+    },
+    {
+      "tag": "20261211_185740_s7_proposed_hover_97g_auto_97g_prop_esc07",
+      "role": "proposed_escape",
+      "mode": "proposed",
+      "escape": true,
+      "weight_loss_ff_s": 1.0,
+      "hover_power_w": 296.02,
+      "m_hat_release_g": 82.5,
+      "rls_ss_rmse_g": 12.47,
+      "min_pitch_escape_deg": -6.52,
+      "forward_escape_ok": true,
+      "escape_climb_m": 0.70,
+      "escape_forward_m": 0.35
+    },
+    {
+      "tag": "20261211_190948_s7_proposed_hover_97g_auto_97g_prop_ff1s",
+      "role": "proposed_ff1s",
+      "mode": "proposed",
+      "escape": false,
+      "weight_loss_ff_s": 1.0,
+      "hover_power_w": 294.33,
+      "m_hat_release_g": 77.9,
+      "rls_ss_rmse_g": 18.28,
+      "overshoot_cm": 1.65,
+      "overshoot_reduction_vs_noff_pct": 66.0,
+      "aero_dx_ned_cm": -0.24,
+      "aero_dy_ned_cm": 0.66,
+      "aero_norm_cm": 0.70
+    }
+  ],
+  "summary_97g": {
+    "noff_mean_overshoot_cm": 4.85,
+    "noff_std_overshoot_cm": 0.23,
+    "proposed_ff1s_overshoot_cm": 1.65,
+    "overshoot_reduction_pct": 66.0,
+    "mean_rls_ss_rmse_g": 12.75,
+    "escape_min_pitch_deg": -6.52,
+    "aero_hover_97g_n_clean": 3,
+    "aero_hover_97g_dx_ned_cm_mean": -1.26,
+    "aero_hover_97g_dx_ned_cm_std": 1.00,
+    "aero_hover_97g_dy_ned_cm_mean": 0.70,
+    "aero_hover_97g_dy_ned_cm_std": 0.46
+  }
+}

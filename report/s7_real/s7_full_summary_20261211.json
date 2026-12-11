@@ -1,0 +1,157 @@
+{
+  "date": "2026-12-11",
+  "stage": "Stage 5 · S7 Complete (13 real Solo-A flights: 97/191/282 g hover + escape + cruise 0.60 m/s)",
+  "archives": [
+    "report/s7_real/s7_97g_real_archive_20261211.tar.gz",
+    "report/s7_real/s7_191_282_cruise_real_archive_20261211.tar.gz"
+  ],
+  "calibration": {
+    "p_hover_empty_w": 281.5,
+    "m0_kg": 2.55,
+    "release_delay_s_mean": 0.8106,
+    "action_duration_s": 1.2,
+    "max_output_s": 1.5,
+    "weight_loss_ff_s": 1.0,
+    "aero_calib_json": "config/aero_calib_real.json",
+    "aero_calib_yaml": "config/aero_calibration.yaml"
+  },
+  "hover_overshoot_comparison_cm": {
+    "97g": {
+      "noff_mean": 4.85,
+      "noff_std": 0.23,
+      "noff_n": 3,
+      "proposed": 1.65,
+      "reduction_pct": 66.0
+    },
+    "191g": {
+      "noff_mean": 7.23,
+      "noff_std": 0.0,
+      "noff_n": 1,
+      "proposed": 0.0,
+      "reduction_pct": 100.0
+    },
+    "282g": {
+      "noff_mean": 12.0,
+      "noff_std": 0.0,
+      "noff_n": 1,
+      "proposed": 1.43,
+      "reduction_pct": 88.1
+    }
+  },
+  "rls_hover_summary_g": {
+    "97g": {
+      "n": 6,
+      "mean_ss_rmse_g": 12.75,
+      "release_m_hat_g": [
+        95.4,
+        97.5,
+        79.2,
+        88.4,
+        82.5,
+        77.9
+      ]
+    },
+    "191g": {
+      "n": 2,
+      "mean_ss_rmse_g": 12.12,
+      "release_m_hat_g": [
+        188.6,
+        176.0
+      ]
+    },
+    "282g": {
+      "n": 2,
+      "mean_ss_rmse_g": 15.16,
+      "release_m_hat_g": [
+        283.9,
+        258.2
+      ]
+    },
+    "overall_hover_n": 10,
+    "overall_hover_mean_ss_rmse_g": 13.11
+  },
+  "escape_demo_97g": {
+    "trial": "20261211_185740_s7_proposed_hover_97g_auto_97g_prop_esc07",
+    "min_pitch_deg": -6.52,
+    "forward_escape_ok": true,
+    "climb_m": 0.7,
+    "forward_m": 0.35
+  },
+  "cruise_0p60_trials": [
+    {
+      "mass_g": 97,
+      "stamp": "20261211_203407",
+      "vx_mps": 0.6061,
+      "vy_mps": -0.0668,
+      "overshoot_cm": 1.1,
+      "dx_ned_cm": 18.36,
+      "dy_ned_cm": -2.13
+    },
+    {
+      "mass_g": 191,
+      "stamp": "20261211_204122",
+      "vx_mps": 0.5904,
+      "vy_mps": -0.0456,
+      "overshoot_cm": 0.3,
+      "dx_ned_cm": 17.48,
+      "dy_ned_cm": -0.42
+    },
+    {
+      "mass_g": 282,
+      "stamp": "20261211_201431",
+      "vx_mps": 0.594,
+      "vy_mps": -0.0961,
+      "overshoot_cm": 0.1,
+      "dx_ned_cm": 11.74,
+      "dy_ned_cm": 2.24
+    }
+  ],
+  "aero_calibration_fitted": {
+    "97g": {
+      "mass_kg": 0.097,
+      "n_samples": 4,
+      "c_mu_s": -0.324463,
+      "sigma_aero_m": 0.007329,
+      "sigma_track_m": 0.035,
+      "track_source": "default_prior",
+      "raw_rmse_m": 0.09358,
+      "debiased_rmse_m": 0.009695,
+      "residual_mean_norm_m": 0.004921,
+      "variance_reduction_r2": 0.9893
+    },
+    "191g": {
+      "mass_kg": 0.191,
+      "n_samples": 3,
+      "c_mu_s": -0.316959,
+      "sigma_aero_m": 0.011103,
+      "sigma_track_m": 0.03773,
+      "track_source": "default_prior",
+      "raw_rmse_m": 0.102616,
+      "debiased_rmse_m": 0.014334,
+      "residual_mean_norm_m": 0.007987,
+      "variance_reduction_r2": 0.9805
+    },
+    "282g": {
+      "mass_kg": 0.282,
+      "n_samples": 3,
+      "c_mu_s": -0.210624,
+      "sigma_aero_m": 0.021769,
+      "sigma_track_m": 0.03964,
+      "track_source": "default_prior",
+      "raw_rmse_m": 0.070484,
+      "debiased_rmse_m": 0.028104,
+      "residual_mean_norm_m": 0.00571,
+      "variance_reduction_r2": 0.841
+    }
+  },
+  "static_bias_xy_m": [
+    -0.013271,
+    0.00404
+  ],
+  "dod_check": {
+    "rls_mean_ss_rmse_lt_20g": true,
+    "proposed_overshoot_lt_10cm_all_masses": true,
+    "forward_escape_no_pitch_up": true,
+    "aero_calib_json_saved": true
+  }
+}

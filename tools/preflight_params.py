@@ -54,6 +54,25 @@ def _open_mavlink(conn: str):
 
 def read_mavlink(conn: str, timeout: float = 30.0, idle: float = 2.0,
                  system_id: int | None = None) -> dict:
+    if conn == 'passive:eno1':
+        import json as _json
+        import os as _os
+        from pathlib import Path as _Path
+        import subprocess as _sp
+        if system_id is not None and int(system_id) != 1:
+            raise RuntimeError(f'飞控身份错误：passive:eno1 仅对应 A 机 (sysid=1)，收到期望 {system_id}')
+        repo_root = _Path(__file__).resolve().parents[1]
+        script = repo_root / 'tools' / 'a_solo_parameters_passive.py'
+        env_pp = str(repo_root) + (':' + _os.environ['PYTHONPATH'] if _os.environ.get('PYTHONPATH') else '')
+        proc = _sp.run(
+            ['sudo', '-n', '/usr/bin/env', f'PYTHONPATH={env_pp}', '/usr/bin/python3', str(script)],
+            cwd=repo_root, timeout=max(65.0, float(timeout)), capture_output=True, text=True,
+            encoding='utf-8', errors='replace', shell=False,
+        )
+        if proc.returncode != 0:
+            raise RuntimeError(f'passive:eno1 读取失败: {proc.stderr.strip()}')
+        data = _json.loads(proc.stdout)
+        return {str(k): float(v) for k, v in data.items()}
     try:
         from pymavlink import mavutil
     except ImportError as e:                                   # noqa: E841

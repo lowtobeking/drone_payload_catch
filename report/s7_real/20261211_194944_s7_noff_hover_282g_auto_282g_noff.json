@@ -1,0 +1,34 @@
+{
+  "mode": "a_rls",
+  "n_trials": 1,
+  "dod_rls_err_g": 20.0,
+  "dod_overshoot_m": 0.1,
+  "dod_pass": false,
+  "by_group": {
+    "282g_noff": {
+      "n_trials": 1,
+      "m_true_g": 282.0,
+      "ff_enabled": false,
+      "mean_rls_err_0p5s_g": 41.4,
+      "mean_rls_ss_rmse_g": 7.62,
+      "mean_overshoot_m": 0.12,
+      "all_dod_pass": false
+    }
+  },
+  "trials": [
+    {
+      "trial_id": "s7_noff_hover_282g_auto_282g_noff",
+      "m_true_g": 282.0,
+      "ff_enabled": false,
+      "m_hat_0p5s_g": 240.6,
+      "rls_err_0p5s_g": 41.4,
+      "rls_ss_rmse_g": 7.62,
+      "has_release": true,
+      "overshoot_m": 0.12,
+      "min_pitch_escape_deg": -1.89,
+      "forward_escape_ok": false,
+      "dod_pass": false
+    }
+  ],
+  "source_csv": "/home/nvidia/payload_catch_paper_ws/src/payload_catch/report/s7_real/20261211_194944_s7_noff_hover_282g_auto_282g_noff.csv"
+}

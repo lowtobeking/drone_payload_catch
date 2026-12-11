@@ -1,0 +1,34 @@
+{
+  "mode": "a_rls",
+  "n_trials": 1,
+  "dod_rls_err_g": 20.0,
+  "dod_overshoot_m": 0.1,
+  "dod_pass": false,
+  "by_group": {
+    "97g_ff": {
+      "n_trials": 1,
+      "m_true_g": 97.0,
+      "ff_enabled": true,
+      "mean_rls_err_0p5s_g": 35.1,
+      "mean_rls_ss_rmse_g": 18.28,
+      "mean_overshoot_m": 0.0165,
+      "all_dod_pass": false
+    }
+  },
+  "trials": [
+    {
+      "trial_id": "s7_proposed_hover_97g_ff1s",
+      "m_true_g": 97.0,
+      "ff_enabled": true,
+      "m_hat_0p5s_g": 61.9,
+      "rls_err_0p5s_g": 35.1,
+      "rls_ss_rmse_g": 18.28,
+      "has_release": true,
+      "overshoot_m": 0.0165,
+      "min_pitch_escape_deg": -1.88,
+      "forward_escape_ok": false,
+      "dod_pass": false
+    }
+  ],
+  "source_csv": "report/s7_real/20261211_190948_s7_proposed_hover_97g_auto_97g_prop_ff1s.csv"
+}

@@ -345,10 +345,15 @@ def plot_aero_calibration(
         ax1.plot(v_line, c_mu * v_line * 100.0, color=color, linestyle='-', linewidth=1.7, alpha=0.85)
 
     ax1.set_xlabel(r'Cruise Speed $v_A$ (m/s)')
-    ax1.set_ylabel(r'Deterministic Backward Drift $\|\mu_{\mathrm{aero}}\|$ (cm)')
+    all_neg = all(table.mean_coeff_by_mass[m] < 0.0 for m in masses)
+    if all_neg:
+        ax1.set_ylabel(r'Along-Track Drift $-\Delta p \cdot \hat{v}_A$ (cm)')
+        ax1.legend(loc='lower left', fontsize=7.8)
+    else:
+        ax1.set_ylabel(r'Deterministic Backward Drift $\|\mu_{\mathrm{aero}}\|$ (cm)')
+        ax1.legend(loc='upper left', fontsize=7.8)
     ax1.set_title(r'(a) Deterministic Downwash Drift $\mu_{\mathrm{aero}}(\hat{m}_p, v_A)$')
     ax1.grid(True, alpha=0.65)
-    ax1.legend(loc='upper left', fontsize=7.8)
 
     # (b) 去偏前总 RMSE vs 去偏后随机残差 σ_aero 对比柱状图
     labels = [f'{int(round(m * 1000))} g' for m in masses]

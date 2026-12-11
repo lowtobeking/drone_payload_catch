@@ -219,6 +219,7 @@ def _worker(connection, period_ns, max_output_s=2.0):
         raise RuntimeError('PWM worker terminated')
     signal.signal(signal.SIGTERM, stop)
     opened_at = None
+    seen_parent = False
     last_parent = time.monotonic()
     try:
         if (type(max_output_s) not in (int, float) or not math.isfinite(max_output_s)
@@ -231,8 +232,9 @@ def _worker(connection, period_ns, max_output_s=2.0):
             if connection.poll(.02):
                 command, value, sent_at = connection.recv()
                 now = time.monotonic()
-                if not 0 <= now - sent_at <= .25:
+                if not 0 <= now - sent_at <= (1.5 if not seen_parent else .25):
                     raise RuntimeError('stale parent command')
+                seen_parent = True
                 last_parent = now
                 if command == 'close':
                     break
@@ -258,7 +260,8 @@ def _worker(connection, period_ns, max_output_s=2.0):
                     raise RuntimeError('unknown PWM command')
                 connection.send((command, receipt if command == 'open' else ''))
             now = time.monotonic()
-            if now-last_parent > .25:
+            hb_limit = 1.5 if (not seen_parent and opened_at is None) else .25
+            if now-last_parent > hb_limit:
                 raise RuntimeError('parent heartbeat expired')
             if opened_at is not None:
                 if now-opened_at >= max_output_s:
@@ -288,6 +291,8 @@ class PWMWorker:
         self.process.start()
         child.close()
         self.last_ack = time.monotonic()
+        self._started_at = self.last_ack
+        self._opened = False
         self.error = ''
         self.closed = False
         if not self.connection.poll(5) or self.connection.recv()[0] != 'ready':
@@ -303,8 +308,10 @@ class PWMWorker:
                 self.last_ack = time.monotonic()
         except (EOFError, OSError):
             self.error = 'worker disconnected'
+        now = time.monotonic()
+        ack_limit = 1.5 if (not self._opened and (now - self._started_at) < 3.0) else .25
         return (not self.closed and not self.error and self.process.is_alive()
-                and time.monotonic() - self.last_ack <= .25)
+                and now - self.last_ack <= ack_limit)
 
     def heartbeat(self):
         if not self.healthy():
@@ -316,6 +323,7 @@ class PWMWorker:
             raise ValueError('opening target must be integer 1200..1800us')
         if not self.healthy():
             raise RuntimeError('PWM worker not ready')
+        self._opened = True
         self.connection.send(('open', dict(pulse_us=pulse_us,latest_start_at=latest_start_at), time.monotonic()))
         deadline = time.monotonic() + .04
         while time.monotonic() < deadline:

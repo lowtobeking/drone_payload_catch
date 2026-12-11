@@ -14,7 +14,7 @@ class PayloadServo(Node):
         self.declare_parameter('release_id','')
         self.release_id=self.get_parameter('release_id').value
         defaults = dict(enabled=False, calibrated=False, confirmation_mode='sensor', backend='jetson', neutral_us=1500,
-                        open_us=1700, period_ns=20000000, release_delay_s=1.5,
+                        open_us=1700, period_ns=20000000, release_delay_s=1.5, action_duration_s=0.0,
                         delay_reference='local_command_direct', max_output_s=2.0,
                         delay_tolerance_s=.02, feedback_timeout_s=.15, owner=0,
                         attempt_record='/var/lib/payload_catch/pwm33_attempt.json')
@@ -40,12 +40,6 @@ class PayloadServo(Node):
         self.request_pub = self.create_publisher(String, '/safety/request', 10)
         self.backend = MockPWM()
         self.core = ServoInterlock(config, self.backend, AttemptRecord(values['attempt_record']), mock=mock)
-        if not mock and config.enabled and config.calibrated and self.core.state != 'FAULT':
-            try:
-                self.backend = PWMWorker(config.period_ns, max_output_s=config.max_output_s)
-                self.core.backend = self.backend
-            except (RuntimeError, OSError) as exc:
-                self.core.fault(str(exc))
         self.fault_reported = False
         self.released_reported = False
         self.output_closed = False
@@ -56,6 +50,15 @@ class PayloadServo(Node):
         for action in ('pause', 'land', 'kill'):
             for suffix in ('', '_a', '_b'):
                 self.create_subscription(Bool, '/safety/' + action + suffix, self._abort, 10)
+        # Start PWMWorker AFTER all DDS pubs/subs are constructed so startup latency
+        # never triggers the 0.25s dead-man heartbeat timeout before the first timer tick.
+        if not mock and config.enabled and config.calibrated and self.core.state != 'FAULT':
+            try:
+                self.backend = PWMWorker(config.period_ns, max_output_s=config.max_output_s)
+                self.core.backend = self.backend
+                self.backend.heartbeat()
+            except (RuntimeError, OSError) as exc:
+                self.core.fault(str(exc))
         self.timer = self.create_timer(.02, self._tick)
 
     def _data(self, message):
@@ -146,14 +149,14 @@ class PayloadServo(Node):
 
     def _tick(self):
         wall, mono = time.time(), time.monotonic()
-        self.core.tick(wall, mono)
-        self._sync()
         if not self.output_closed and self.core.config.enabled and self.core.config.calibrated:
             try:
                 self.backend.heartbeat()
             except (RuntimeError, OSError) as exc:
                 self.core.fault(str(exc))
                 self._sync()
+        self.core.tick(wall, mono)
+        self._sync()
         ready = self.core.hardware_ready(wall, mono)
         self.ready_pub.publish(Bool(data=ready))
         self.status_pub.publish(String(data=json.dumps(dict(

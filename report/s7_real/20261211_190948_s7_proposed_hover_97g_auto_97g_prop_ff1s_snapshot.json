@@ -1,0 +1,24 @@
+{
+  "trial_id": "s7_proposed_hover_97g_ff1s",
+  "mass_g": 97.0,
+  "ff_enabled": true,
+  "n_rows": 176,
+  "duration_s": 10.5,
+  "hover_thrust_u_mean": null,
+  "hover_thrust_u_median": null,
+  "hover_thrust_u_std": null,
+  "hover_thr_est_median": null,
+  "hover_power_w_median": 294.33,
+  "hover_power_w_std": 2.1,
+  "n_hover_samples": 71,
+  "release_snapshot": {
+    "source": "planned_release_time",
+    "x_ned": -0.058,
+    "y_ned": 2.21,
+    "z_ned": -0.5719,
+    "vx_ned": 0.0241,
+    "vy_ned": -0.0137,
+    "vz_ned": -0.0244,
+    "m_hat_kg": 0.0779
+  }
+}

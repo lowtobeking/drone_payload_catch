@@ -1,0 +1,24 @@
+{
+  "trial_id": "s7_proposed_cruise_282g_auto_282g_cruise06",
+  "mass_g": 282.0,
+  "ff_enabled": true,
+  "n_rows": 192,
+  "duration_s": 11.458,
+  "hover_thrust_u_mean": null,
+  "hover_thrust_u_median": null,
+  "hover_thrust_u_std": null,
+  "hover_thr_est_median": null,
+  "hover_power_w_median": 327.2,
+  "hover_power_w_std": 3.51,
+  "n_hover_samples": 51,
+  "release_snapshot": {
+    "source": "planned_release_time",
+    "x_ned": -0.04,
+    "y_ned": 2.0118,
+    "z_ned": -0.5672,
+    "vx_ned": 0.594,
+    "vy_ned": -0.0961,
+    "vz_ned": -0.0339,
+    "m_hat_kg": 0.2684
+  }
+}

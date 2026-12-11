@@ -17,11 +17,15 @@ class ServoConfig:
     open_us: int = 1700
     period_ns: int = 20000000
     release_delay_s: float = 1.5
+    action_duration_s: float = 0.0  # 0.0 => fallback to release_delay_s; timed PWM drive window
     delay_reference: str = 'local_command_direct'
     max_output_s: float = 2.0
     delay_tolerance_s: float = .02
     feedback_timeout_s: float = .15
     owner: int = 0
+
+    def timed_action_duration_s(self) -> float:
+        return float(self.action_duration_s) if self.action_duration_s > 0.0 else float(self.release_delay_s)
 
     def validate(self):
         if self.confirmation_mode not in ('sensor','timed'):
@@ -40,7 +44,12 @@ class ServoConfig:
                                    (self.feedback_timeout_s, .02, .2)):
             if type(value) not in (int, float) or not math.isfinite(value) or not lower < value <= upper:
                 raise ValueError('invalid servo timing calibration')
-        if self.max_output_s <= self.release_delay_s + self.delay_tolerance_s + .1:
+        if (type(self.action_duration_s) not in (int, float) or not math.isfinite(self.action_duration_s)
+                or self.action_duration_s < 0 or self.action_duration_s > 3.0
+                or (self.action_duration_s > 0 and self.action_duration_s < self.release_delay_s)):
+            raise ValueError('invalid servo timed action duration')
+        drive_s = self.timed_action_duration_s()
+        if self.max_output_s <= drive_s + self.delay_tolerance_s + .1:
             raise ValueError('PWM time limit must cover opening delay and feedback margin')
         if self.delay_reference not in ('gui_apply', 'unmeasured_direct', 'operator_direct', 'local_command_direct'):
             raise ValueError('unknown release delay reference')
@@ -247,10 +256,11 @@ class ServoInterlock:
                     or not all(self.supervisor.get('actions',{}).get(str(i))=='run' for i in (0,1))):
                 self.fault('safety permission lost during opening')
             elif self.config.confirmation_mode=='timed':
+                drive_s=self.config.timed_action_duration_s()
                 elapsed=mono-self.output_written_mono
-                if elapsed<0 or elapsed>self.config.release_delay_s+self.config.delay_tolerance_s+.03:
+                if elapsed<0 or elapsed>drive_s+self.config.delay_tolerance_s+.03:
                     self.fault('timed action scheduler missed completion window')
-                elif elapsed>=self.config.release_delay_s:
+                elif elapsed>=drive_s:
                     self.action_completed_at=wall
                     self.state='ACTION_COMPLETE'  # Never sets physical_released or detached_at.
             elif not self.feedback_watch.fresh(wall, mono):

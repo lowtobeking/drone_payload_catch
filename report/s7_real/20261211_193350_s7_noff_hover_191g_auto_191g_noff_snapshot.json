@@ -1,0 +1,24 @@
+{
+  "trial_id": "s7_noff_hover_191g_auto_191g_noff",
+  "mass_g": 191.0,
+  "ff_enabled": false,
+  "n_rows": 176,
+  "duration_s": 10.502,
+  "hover_thrust_u_mean": null,
+  "hover_thrust_u_median": null,
+  "hover_thrust_u_std": null,
+  "hover_thr_est_median": null,
+  "hover_power_w_median": 312.62,
+  "hover_power_w_std": 2.67,
+  "n_hover_samples": 72,
+  "release_snapshot": {
+    "source": "planned_release_time",
+    "x_ned": 0.2652,
+    "y_ned": 2.043,
+    "z_ned": -0.5731,
+    "vx_ned": 0.0048,
+    "vy_ned": 0.0023,
+    "vz_ned": -0.0144,
+    "m_hat_kg": 0.1886
+  }
+}
